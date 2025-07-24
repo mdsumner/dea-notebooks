@@ -1,0 +1,88 @@
+"""
+General utility functions for metadata extraction, time parsing and sanity checks
+
+Includes:
+- Dataset spatial indexing
+- Filename-based date parsing
+- Duplicate and missing year checks
+- Time range generation from datacube index
+"""
+
+from datetime import datetime
+import warnings
+import datacube
+
+
+def _extract_spatial_index(ds):
+    """
+    Extracts spatial index (x/y or path/row) from dataset metadata.
+    """
+    region_code = getattr(ds.metadata, 'region_code')
+    if 'x' in region_code and 'y' in region_code:
+        x = int(region_code[1:3])
+        y = int(region_code[-2:])
+        return {'x': x, 'y': y}
+    else:
+        props = ds.metadata_doc.get('properties', {})
+        path = int(props.get('landsat:wrs_path'))
+        row = int(props.get('landsat:wrs_row'))
+        return {'path': path, 'row': row}
+
+
+
+def _extract_central_month_year(filename):
+    """
+    Extracts the central month-year from a filename based on its embedded time range.
+    """
+    path_parts = filename.split('/')
+    file_parts = path_parts[-1].rstrip('.csv').split('_')
+    start_str = file_parts[-2]
+    end_str = file_parts[-1]
+    try:
+        start_date = datetime.strptime(start_str, '%Y-%m-%d')
+        end_date = datetime.strptime(end_str, '%Y-%m-%d')
+        # central month-year between start and end
+        mid_date = start_date + (end_date - start_date) / 2
+        return datetime(mid_date.year, mid_date.month, 1)
+    except ValueError:
+        raise ValueError(f"Invalid date format in filename: {filename}")
+
+
+
+def _check_for_duplicate_filenames(filenames):
+    """
+    Raises an error if duplicate filenames are found in the list.
+    """
+    duplicates = set([f for f in filenames if filenames.count(f) > 1])
+    if duplicates:
+        raise ValueError(f"Duplicate filenames found: {sorted(duplicates)}")
+    else:
+        return
+
+
+
+def _check_missing_years_from_central_dates(central_dates):
+    """
+    Warns if any years are missing from the list of central dates.
+    """
+    years = sorted(set([d.year for d in central_dates]))
+    expected_years = list(range(min(years), max(years) + 1))
+    missing_years = sorted(set(expected_years) - set(years))
+
+    if missing_years:
+        warnings.warn(f'Missing years: {missing_years}', UserWarning)
+    else:
+        return
+
+
+def _generate_time_ranges(product_name):
+    """
+    Retrieves all available time ranges for a product from the datacube index.
+    """
+    dc = datacube.Datacube(app="get_times_qaqc")
+    datasets = dc.index.datasets.search(product=product_name)
+    time_ranges = set()
+    for ds in datasets:
+        time_ranges.add((ds.time.begin.date().isoformat(), ds.time.end.date().isoformat()))
+    return sorted(time_ranges)
+
