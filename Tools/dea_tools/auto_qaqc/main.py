@@ -140,13 +140,25 @@ def process_product(
     """
 
     if time_ranges:
+        if isinstance(time_ranges, str):
+            # from JSON string to a Python list
+            try:
+                time_ranges = json.loads(time_ranges)
+            except Exception as e:
+                raise click.BadParameter(f"Invalid JSON string for --time_ranges: {e}")
+        elif not isinstance(time_ranges, list):
+            raise click.BadParameter("Expected time_ranges as a list or JSON string.")
+
+        # check that time_ranges is a list of pairs (start and end dates)
         try:
-            time_ranges = json.loads(time_ranges)
-            assert isinstance(time_ranges, list) and all(isinstance(t, list) and len(t) == 2 for t in time_ranges)
+            assert all(isinstance(t, list) and len(t) == 2 for t in time_ranges)
+            # convert inner lists to tuples for consistent use later
             time_ranges = [tuple(t) for t in time_ranges]
         except Exception as e:
-            raise click.BadParameter(f"Invalid JSON format for --time_ranges: {e}")
+            raise click.BadParameter(f"Invalid structure for --time_ranges: {e}")
+
     else:
+        # If no input provided, generate default time ranges for the product
         time_ranges = _generate_time_ranges(product)
 
     with tempfile.TemporaryDirectory() as temp_dir:
