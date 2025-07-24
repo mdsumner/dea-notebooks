@@ -39,11 +39,10 @@ GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 Last modified: August 2025
 """
 
-import ast
-import tempfile
-from multiprocessing import Pool
-
 import click
+import tempfile
+import json
+from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
 from processing.no_data import _process_product_one_time_range, _merge_all_times_outputs
@@ -90,8 +89,10 @@ from plotting.no_data_plots import _plot_and_save_per_product_variable_time
     "--time_ranges",
     type=str,
     required=False,
-    help="List of time ranges in string form as: \"[(start1,end1),(start2,end2)]\""
-    "\"[('1987-01-01', '1987-12-31'), ('1988-01-01', '1988-12-31')]\""
+    help="Optional JSON-formatted list of time ranges. Each range should be a two-element list "
+    "of ISO date strings. Example: "
+    "'[[\"2010-01-01\", \"2010-12-31\"], [\"2011-01-01\", \"2011-12-31\"]]'. "
+    "If not provided, all available time periods for the product will be used."
 )
 
 def process_product(
@@ -131,17 +132,20 @@ def process_product(
         These bands are still checked for unexpected missing values.
 
     time_ranges : str, optional
-        A string representation of a list of time range tuples, e.g.:
-        "[('1987-01-01', '1987-12-31'), ('1988-01-01', '1988-12-31')]".
-        If not provided, all available time ranges for the product will be used.
+        A JSON-formatted string representing a list of time ranges.
+        Each time range should be a two-element list of ISO date strings:
+        '[["2010-01-01", "2010-12-31"], ["2011-01-01", "2011-12-31"]]'
+        This defines the temporal periods to analyse. If not provided, all available
+        time ranges for the product will be used automatically.
     """
 
     if time_ranges:
         try:
-            time_ranges = ast.literal_eval(time_ranges)
-            assert isinstance(time_ranges, list) and all(isinstance(t, tuple) for t in time_ranges)
+            time_ranges = json.loads(time_ranges)
+            assert isinstance(time_ranges, list) and all(isinstance(t, list) and len(t) == 2 for t in time_ranges)
+            time_ranges = [tuple(t) for t in time_ranges]
         except Exception as e:
-            raise click.BadParameter(f"Invalid format for --time_ranges: {e}")
+            raise click.BadParameter(f"Invalid JSON format for --time_ranges: {e}")
     else:
         time_ranges = _generate_time_ranges(product)
 
