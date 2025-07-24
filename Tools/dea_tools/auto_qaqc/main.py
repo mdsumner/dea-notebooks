@@ -41,7 +41,6 @@ Last modified: August 2025
 
 import click
 import tempfile
-import json
 from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
@@ -89,10 +88,10 @@ from plotting.no_data_plots import _plot_and_save_per_product_variable_time
     "--time_ranges",
     type=str,
     required=False,
-    help="Optional JSON-formatted list of time ranges. Each range should be a two-element list "
-    "of ISO date strings. Example: "
-    "'[[\"2010-01-01\", \"2010-12-31\"], [\"2011-01-01\", \"2011-12-31\"]]'. "
-    "If not provided, all available time periods for the product will be used."
+    help="Optional semicolon-separated list of time ranges in the format "
+         "'YYYY-MM-DD,YYYY-MM-DD;YYYY-MM-DD,YYYY-MM-DD'. "
+         "Example: '2010-01-01,2010-12-31;2011-01-01,2011-12-31'. "
+         "If not provided, default product time ranges will be used."
 )
 
 def process_product(
@@ -132,33 +131,27 @@ def process_product(
         These bands are still checked for unexpected missing values.
 
     time_ranges : str, optional
-        A JSON-formatted string representing a list of time ranges.
-        Each time range should be a two-element list of ISO date strings:
-        '[["2010-01-01", "2010-12-31"], ["2011-01-01", "2011-12-31"]]'
-        This defines the temporal periods to analyse. If not provided, all available
-        time ranges for the product will be used automatically.
+        A semicolon-separated string of time ranges in the format:
+        "YYYY-MM-DD,YYYY-MM-DD;YYYY-MM-DD,YYYY-MM-DD".
+        This defines the temporal periods to analyse. If not provided,
+        all available time ranges for the product will be used automatically.
     """
 
     if time_ranges:
-        if isinstance(time_ranges, str):
-            # from JSON string to a Python list
-            try:
-                time_ranges = json.loads(time_ranges)
-            except Exception as e:
-                raise click.BadParameter(f"Invalid JSON string for --time_ranges: {e}")
-        elif not isinstance(time_ranges, list):
-            raise click.BadParameter("Expected time_ranges as a list or JSON string.")
-
-        # check that time_ranges is a list of pairs (start and end dates)
         try:
-            assert all(isinstance(t, list) and len(t) == 2 for t in time_ranges)
-            # convert inner lists to tuples for consistent use later
-            time_ranges = [tuple(t) for t in time_ranges]
+            # Parse format like: "2010-01-01,2010-12-31;2011-01-01,2011-12-31"
+            time_ranges = [
+                tuple(pair.strip().split(","))
+                for pair in time_ranges.split(";")
+                if pair
+            ]
+            # Basic validation: each range must have two dates
+            for start, end in time_ranges:
+                assert len(start) == 10 and len(end) == 10
         except Exception as e:
-            raise click.BadParameter(f"Invalid structure for --time_ranges: {e}")
-
+            raise click.BadParameter(f"Invalid --time_ranges format: {e}")
     else:
-        # If no input provided, generate default time ranges for the product
+        # Use auto-generated default ranges if none provided
         time_ranges = _generate_time_ranges(product)
 
     with tempfile.TemporaryDirectory() as temp_dir:
