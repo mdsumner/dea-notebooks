@@ -19,6 +19,7 @@ from utils.general import (
 )
 
 from utils.io import (
+    _is_s3,
     _output_folder_and_csv_path,
     _write_output,
 )
@@ -244,6 +245,7 @@ def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
 def _nodata_same_for_all_bands(
     df, 
     temp_dir,
+    output_dir,
     exclude_band=None, # e.g. for FCP is 'qa', for geoMAD is 'count', these are values we don't expect any pixels being no-data
     id_col='dataset_id', 
     missing_col='total_missing', 
@@ -293,5 +295,12 @@ def _nodata_same_for_all_bands(
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S') 
         failed_rows = df[df[id_col].isin(failed_ids)]
         filename = f"{failed_rows['product'].iloc[0]}_nodata_consistency_issues_{timestamp}.csv"
-        failed_rows.to_csv(os.path.join(temp_dir,filename), index=False)
+        temp_filepath = os.path.join(temp_dir,filename)
+        failed_rows.to_csv(temp_filepath, index=False)
+        # move file to final directory
+        if _is_s3(output_dir):
+            output_file_path = f"{output_dir}/{all_times_folder_descriptor}/{filename}"
+        else:
+            output_file_path = os.path.join(output_dir, all_times_folder_descriptor, filename)
+        _write_output(temp_filepath,output_file_path)
         return False

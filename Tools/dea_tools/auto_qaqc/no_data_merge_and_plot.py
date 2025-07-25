@@ -72,8 +72,6 @@ def merge_and_plot(product, output_dir, vmax_nodata_ratio, exclude_band):
         
         no_data_count_df = _merge_all_times_outputs_s3(product, temp_dir, output_dir)
 
-        ### TO DO: create new fucntion adn sub functions for adjusting the part below to work on saved intermediary files rather than temp directory
-
         _plot_and_save_per_product_variable_time(
             product,
             no_data_count_df,
@@ -86,5 +84,3 @@ def merge_and_plot(product, output_dir, vmax_nodata_ratio, exclude_band):
 
 if __name__ == "__main__":
     merge_and_plot()
-
-
