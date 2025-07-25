@@ -42,8 +42,6 @@ Last modified: August 2025
 import click
 import tempfile
 from multiprocessing import Pool
-from concurrent.futures import ThreadPoolExecutor
-
 
 from utils.general import _generate_time_ranges
 from processing.no_data import _process_product_one_time_range, _merge_all_times_outputs
@@ -95,13 +93,6 @@ from plotting.no_data_plots import _plot_and_save_per_product_variable_time
          "Example: '2010-01-01,2010-12-31;2011-01-01,2011-12-31'. "
          "If not provided, default product time ranges will be used."
 )
-# @click.option(
-#     "--local/--no-local",
-#     is_flag=True,
-#     default=True,
-#     show_default=True,
-#     help="Use --local if scritp run locally, otherwise --no-local (e.g. in Argo)",
-# )
 
 def process_product(
     product,
@@ -109,8 +100,7 @@ def process_product(
     output_dir,
     vmax_nodata_ratio,
     exclude_band=None,
-    time_ranges=None,
-    #local=True,
+    time_ranges=None
 ):
     """
     Run a full missing data QA/QC workflow for a given DEA product.
@@ -146,12 +136,6 @@ def process_product(
         E.g., "2010-01-01,2010-12-31;2011-01-01,2011-12-31"
         This defines the temporal periods to analyse. If not provided,
         all available time ranges for the product will be used automatically.
-
-    local : bool
-        Whether script run locally or not (e.g., in Argo).
-        If not local, it is recommended to use on time range only 
-        and run parallelisation outside of the script 
-        (e.g. running this script in parallel for individual time ranges)
     """
 
     if time_ranges:
@@ -173,15 +157,12 @@ def process_product(
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
-        with ThreadPoolExecutor(max_workers=n_processes) as executor:
-            futures = [
-                executor.submit(_process_product_one_time_range, product, time_range, temp_dir)
-                for time_range in time_ranges
-            ]
-            for future in futures:
-                future.result()  # raises any exceptions
+        with Pool(processes=n_processes) as pool:
+            pool.starmap(
+                _process_product_one_time_range, [(product, time_range, temp_dir) for time_range in time_ranges]
+            )
 
-        no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir)
+        no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir) # this also saves the file as CSV
 
         _plot_and_save_per_product_variable_time(
             product,
@@ -191,7 +172,6 @@ def process_product(
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
         )
-
     
 
 if __name__ == "__main__":
