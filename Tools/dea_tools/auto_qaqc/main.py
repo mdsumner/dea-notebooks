@@ -133,6 +133,7 @@ def process_product(
     time_ranges : str, optional
         A semicolon-separated string of time ranges in the format:
         "YYYY-MM-DD,YYYY-MM-DD;YYYY-MM-DD,YYYY-MM-DD".
+        E.g., "2010-01-01,2010-12-31;2011-01-01,2011-12-31"
         This defines the temporal periods to analyse. If not provided,
         all available time ranges for the product will be used automatically.
     """
@@ -164,6 +165,7 @@ def process_product(
         no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir) # this also saves the file as CSV
 
         _plot_and_save_per_product_variable_time(
+            product,
             no_data_count_df,
             output_dir,
             temp_dir,

@@ -84,6 +84,7 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
 
 
 def _plot_and_save_per_product_variable_time(
+    product,
     df,
     output_dir, 
     temp_dir,
