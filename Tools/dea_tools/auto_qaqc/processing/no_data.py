@@ -9,6 +9,7 @@ import numpy as np
 import logging
 from datetime import datetime
 import datacube
+import fsspec
 
 from utils.general import (
     _extract_spatial_index,
@@ -22,7 +23,7 @@ from utils.io import (
     _write_output,
 )
 
-from config.constants import all_times_folder_descriptor
+from config.constants import individual_times_folder_descriptor,all_times_folder_descriptor
 
 
 logging.basicConfig(
@@ -152,7 +153,7 @@ def _process_product_one_time_range(product, time_range, temp_dir):
     df.to_csv(temp_output, index=False)
     log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
 
-    return
+    return temp_output
 
 
 
@@ -162,8 +163,6 @@ def _merge_all_times_outputs(product, temp_dir, output_dir):
     """
     log = logging.getLogger(__name__)
 
-    list_df = []
-
     individual_files_pattern = os.path.join(temp_dir, f"{product}_*_*.csv") # use * instead of times to allow glob to find all
     all_csvs = sorted(glob.glob(individual_files_pattern))
     all_central_months = [_extract_central_month_year(fname) for fname in all_csvs]
@@ -171,6 +170,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir):
     _check_for_duplicate_filenames(all_csvs)
     _check_missing_years_from_central_dates(all_central_months)
 
+    list_df = []
     for csv in all_csvs:
         log.info(f'Merging outputs for {product}. Loading: {csv}')
         list_df.append(pd.read_csv(csv))
@@ -190,6 +190,52 @@ def _merge_all_times_outputs(product, temp_dir, output_dir):
 
     log.info(f"Writing merged CSV to {output_file_path}")
     _write_output(temp_output,output_file_path)
+
+    return joined
+
+
+
+def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
+    """
+    Merge individual time range CSVs stored in S3 into a single CSV output on S3.
+    """
+    log = logging.getLogger(__name__)
+
+    # Get individual times folder path (S3 or local)
+    individual_dir, _ = _output_folder_and_csv_path(product, individual_times_folder_descriptor, output_dir)
+
+    # Setup filesystem and path for individual CSVs
+    fs, individual_path = fsspec.core.url_to_fs(individual_dir)
+
+    csv_pattern = f"{individual_path}/{product}_*_*.csv"
+    all_csvs = sorted(fs.glob(csv_pattern))
+    if not all_csvs:
+        raise FileNotFoundError(f"No CSV files found for product '{product}' in {individual_dir}")
+
+    # Read and concatenate all CSVs
+    list_df = []
+    for csv in all_csvs:
+        log.info(f'Merging outputs for {product}. Loading: {csv}')
+        with fs.open(csv, "rt") as f:
+            list_df.append(pd.read_csv(f))
+
+    joined = pd.concat(list_df, ignore_index=True)
+
+    if 'x' in joined.columns and 'y' in joined.columns:
+        joined = joined.sort_values(['variable', 'x', 'y'])
+    elif 'path' in joined.columns and 'row' in joined.columns:
+        joined = joined.sort_values(['variable', 'path', 'row'])
+
+    # Save in temp directory
+    output_file = f'all-times-no-data-count-{product}.csv'
+    temp_output = os.path.join(temp_dir, output_file)
+    joined.to_csv(temp_output, index=False)
+
+    # Determine final output folder and CSV path
+    _, output_file_path = _output_folder_and_csv_path(product, all_times_folder_descriptor, output_dir)
+
+    log.info(f"Writing merged CSV to {output_file_path}")
+    _write_output(temp_output, output_file_path)
 
     return joined
 

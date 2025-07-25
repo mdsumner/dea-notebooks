@@ -116,6 +116,7 @@ def _plot_and_save_per_product_variable_time(
         # check for consistency and trigger csv output if inconsistent
         _nodata_same_for_all_bands(
             group_df,
+            temp_dir,
             exclude_band=exclude_band,
             id_col=id_col,
             missing_col=missing_col,
