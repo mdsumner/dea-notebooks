@@ -199,6 +199,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir):
 def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
     """
     Merge individual time range CSVs stored in S3 into a single CSV output on S3.
+    This function is meant to work with intermediary files saved in S3.
     """
     log = logging.getLogger(__name__)
 

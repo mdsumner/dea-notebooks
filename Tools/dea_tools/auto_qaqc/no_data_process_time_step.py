@@ -4,7 +4,7 @@ First step for assessing missing data (NaNs and NoData values) in DEA datasets
 over a specified time range.
 
 This script is designed for distributed execution (e.g., one pod per time range in Argo Workflows).
-It computes missing data statistics for a single product and time range, and saves results 
+It computes missing data statistics for a single product and time range, and it is mean to saves results 
 to a shared output directory.
 
 License: The code in this module is licensed under the Apache License,
@@ -24,11 +24,10 @@ GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 Last modified: August 2025
 """
 import click
-import os
 import tempfile
 from processing.no_data import _process_product_one_time_range
 from config.constants import individual_times_folder_descriptor
-from processing.no_data import _output_folder_and_csv_path, _write_output
+from utils.io import _output_folder_and_csv_path, _write_output
 
 @click.command()
 @click.option(
@@ -94,11 +93,13 @@ def process_single_time_step(product, start_date, end_date, output_dir):
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_csv = _process_product_one_time_range(product, time_range, temp_dir)
 
-        # Determine final output path (folder and filename)
+        # Determine final output path (filename)
         _, final_output_path = _output_folder_and_csv_path(
             product,
             individual_times_folder_descriptor,
-            output_dir
+            output_dir,
+            time_start=start_date,
+            time_end=end_date
         )
 
         # Write/move temp CSV to final output location

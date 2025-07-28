@@ -62,4 +62,3 @@ def _write_output(temp_output_path,final_output_path):
         output_dir = os.path.dirname(final_output_path)
         os.makedirs(output_dir, exist_ok=True) # create output folder (which was added to pre-defined output dir)
         shutil.copy(temp_output_path, final_output_path)
-

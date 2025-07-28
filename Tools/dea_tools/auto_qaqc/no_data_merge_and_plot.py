@@ -33,8 +33,6 @@ import click
 
 from processing.no_data import _merge_all_times_outputs_s3
 from plotting.no_data_plots import _plot_and_save_per_product_variable_time
-from config.constants import individual_times_folder_descriptor, all_times_folder_descriptor
-
 
 
 @click.command()
@@ -63,11 +61,13 @@ from config.constants import individual_times_folder_descriptor, all_times_folde
     help="Band to exclude from average missing data plots (e.g., 'qa' or 'count')."
 )
 
+
 def merge_and_plot(product, output_dir, vmax_nodata_ratio, exclude_band):
     """
     Merge per-time-step CSVs and generate plots,
     using a temporary working directory for intermediate results.
     """
+
     with tempfile.TemporaryDirectory() as temp_dir:
         
         no_data_count_df = _merge_all_times_outputs_s3(product, temp_dir, output_dir)
@@ -84,3 +84,5 @@ def merge_and_plot(product, output_dir, vmax_nodata_ratio, exclude_band):
 
 if __name__ == "__main__":
     merge_and_plot()
+
+
