@@ -26,12 +26,16 @@ Output Structure:
 - .png plots visualising missing ratio by tile (all bands averaged, expect qa ones)
 - CSV with datasets showing inconsistent missing values across bands
 
-License: The code in this module is licensed under the Apache License,
+License:
+--------
+The code in this module is licensed under the Apache License,
 Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Digital Earth
 Australia data is licensed under the Creative Commons by Attribution 4.0
 license (https://creativecommons.org/licenses/by/4.0/).
 
-Contact: If you need assistance, please post a question on the Open Data
+Contact:
+--------
+If you need assistance, please post a question on the Open Data
 Cube Discord chat (https://discord.com/invite/4hhBQVas5U) or on the GIS Stack
 Exchange (https://gis.stackexchange.com/questions/ask?tags=open-data-cube)
 using the `open-data-cube` tag (you can view previously asked questions
