@@ -125,8 +125,8 @@ def scenes_difference(
     compared_products_list = [i.strip() for i in compared_products.split(',')]
 
     # define names that can be used in file paths
-    ref_prod_name = reference_products.replace(',','_')
-    comp_prod_name = compared_products.replace(',','_')
+    ref_prod_name = reference_products.replace(',','-')
+    comp_prod_name = compared_products.replace(',','-')
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
@@ -151,7 +151,7 @@ def scenes_difference(
         diff_df, perc_df = _diff_scenes(ref_count, comp_count, temp_dir, output_dir, diff_filename, perc_filename)
 
         # identify scenes of reference product that are not in derived product
-        log.info(f"Identifying {ref_prod_name} not used in {compared_products_list}")
+        log.info(f"Identifying {ref_prod_name} not used in {comp_prod_name}")
         missing_scenes_filename = f"scenes_of_{ref_prod_name}_not_in_{comp_prod_name}"
         unmatched_df, cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row = _missing_scenes_info(all_ref_prod_ds, all_comp_prod_ds, temp_dir, output_dir, missing_scenes_filename)
         

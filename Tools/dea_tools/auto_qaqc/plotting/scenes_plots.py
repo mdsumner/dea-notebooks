@@ -84,7 +84,7 @@ def _plot_and_save_missing_scenes_and_fmask(
     plt.tight_layout()
     
     # define output file name
-    out_file_name = f"missing_{ref_scenes_name}_from_{compare_scenes_name}_{scenes_included}"
+    out_file_name = f"missing_{ref_scenes_name}_from_{compare_scenes_name}_{scenes_included.replace(' ','_'.lower())}"
     # save to temporary directory
     temp_file_path = os.path.join(temp_dir,out_file_name)
     plt.savefig(temp_file_path)
