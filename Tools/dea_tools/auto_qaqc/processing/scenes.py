@@ -171,3 +171,86 @@ def _missing_scenes_info(all_ds_reference, all_ds_comparison, temp_dir, output_d
     _write_output(temp_file_path, final_output_path)
 
     return unmatched_df, cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row
+
+
+
+
+def _fmask_summary(
+    count_scenes_comparison, 
+    cloud_by_path_row, 
+    shadow_by_path_row, 
+    cloud_plus_shadow_by_path_row,
+    temp_dir,
+    output_dir,
+    out_file_name,
+):
+    """
+    Summarises fmask info by path/row combination (average all time steps in same location).
+    The dictionaries cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row
+    only includes reference scenes not in the product to compare 
+    (e.g., only include ARD landsat scenes not in a derived product, such as water observations)
+
+    Assumes count_scenes_comparison is output from _reduce_to_common_scenes() ofr the product to compare.
+    """
+
+    cloud_stats = {} # dictionary to fill with summary stats per path/row
+
+    for path_row in cloud_by_path_row: # cloud_by_path_row includes only reference scenes not in product to compare
+        cloud_values = cloud_by_path_row[path_row]
+        shadow_values = shadow_by_path_row[path_row]
+        combined = cloud_plus_shadow_by_path_row[path_row]
+        count = len(combined)
+
+        # compute mean
+        avg_cloud = sum(cloud_values) / count
+        avg_shadow = sum(shadow_values) / count
+        avg_cloud_plus_shadow = sum(combined) / count  
+        
+        cloud_stats[path_row] = {
+            'count': count,
+            'avg_cloud': avg_cloud,
+            'avg_shadow': avg_shadow,
+            'avg_cloud_plus_shadow': avg_cloud_plus_shadow
+        }
+
+    # create dataframe from dictionary (includes only reference scenes not in product to compare)
+    cloud_df = pd.DataFrame([
+        {
+            'path': k[0],
+            'row': k[1],
+            'avg_cloud_fmask': v['avg_cloud'],
+            'avg_shadow_fmask': v['avg_shadow'],
+            'avg_cloud_plus_shadow_fmask': v['avg_cloud_plus_shadow'],
+            'missing_scenes_count': v['count']
+        }
+        for k, v in cloud_stats.items()
+    ])
+
+    # limit to the path/row combinations that exist in product to compare (there might be some differences in scenes in the outisde the continent)
+    # then average (mean) fmask per path/row combination
+
+    valid_path_row = [] # list to fill with path/row combos existing in 
+
+    # use dataframe count_scenes_comparison to limit the scenes to non-empty ones within the continent
+    for row in count_scenes_comparison.index:
+        for path in count_scenes_comparison.columns:
+            if pd.notna(count_scenes_comparison.loc[row, path]):
+                valid_path_row.append((int(path), int(row)))
+
+    # filter cloud_df to path/rows of interest only
+    cloud_df = cloud_df[
+        cloud_df.apply(lambda i: (i['path'], i['row']) in valid_path_row, axis=1)
+    ]
+
+    cloud_df = cloud_df.sort_values(by=['path', 'row'])
+
+    # define output file names
+    out_file_name = f"{out_file_name}.csv"
+    # save to temporary directory
+    temp_file_path = os.path.join(temp_dir,out_file_name)
+    cloud_df.to_csv(temp_file_path, index=False)
+    # copy it into final local destination or S3
+    final_output_path = _diff_scenes_output_paths(output_dir,out_file_name)
+    _write_output(temp_file_path, final_output_path)
+
+    return cloud_df

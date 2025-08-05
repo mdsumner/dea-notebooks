@@ -53,14 +53,12 @@ Last modified: August 2025
 
 import click
 import tempfile
+import logging
 
 from config.constants import rowpath_all_ocean, rowpath_all_land, rowpath_coast
 from utils.general import _select_scenes
-from processing.scenes import _count_scenes, _reduce_to_common_scenes, _diff_scenes, _missing_scenes_info, _fmask_summary, _plot_and_save_missing_scenes_and_fmask
-
-
-
-
+from processing.scenes import _count_scenes, _reduce_to_common_scenes, _diff_scenes, _missing_scenes_info, _fmask_summary
+from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
 
 @click.command()
 @click.option(
@@ -118,6 +116,10 @@ def scenes_difference(
     """
     
     """
+    log = logging.getLogger(__name__)
+    input_params = locals()
+    log.info(f"Running comparison of number of scenes for the parameters: {input_params}")
+
     # process input product list
     reference_products_list = [i.strip() for i in reference_products.split(',')]
     compared_products_list = [i.strip() for i in compared_products.split(',')]
@@ -129,30 +131,37 @@ def scenes_difference(
     with tempfile.TemporaryDirectory() as temp_dir:
 
         # get datasets (i.e. scenes) within period of interest
+        log.info("Identifying all scenes within the period of interest...\n")
         all_ref_prod_ds = _select_scenes(reference_products_list, start_date, end_date)
         all_comp_prod_ds = _select_scenes(compared_products_list, start_date, end_date)
 
         # count the scenes for each path/row in the period of interest
+        log.info("Counting scenes in each path/row combination within the period of interest...\n")
         ref_count = _count_scenes(all_ref_prod_ds, temp_dir, output_dir, f"count_{ref_prod_name}_maturity_{maturity}_{start_date}_{end_date}", maturity)
         comp_count = _count_scenes(all_comp_prod_ds, temp_dir, output_dir, f"count_{comp_prod_name}_maturity_{maturity}_{start_date}_{end_date}", maturity)
 
         # reduce to scenes in common (in case grids are slighlty different)
+        log.info("Matching scenes grids...\n")
         ref_count, comp_count = _reduce_to_common_scenes(ref_count, comp_count)
 
         # calculate the differences between scenes of referenc eporduct and the one to compare
+        log.info("Calculating differences between products...\n")
         diff_filename = f"absolute_diff_{ref_prod_name}_vs_{comp_prod_name}_maturity_{maturity}_{start_date}_{end_date}" # name for subtraction: reference scenes - product to compare
         perc_filename = f"percentage_diff_{comp_prod_name}_vs_{ref_prod_name}_maturity_{maturity}_{start_date}_{end_date}" # name for ratio: product to compare / reference scenes
         diff_df, perc_df = _diff_scenes(ref_count, comp_count, temp_dir, output_dir, diff_filename, perc_filename)
 
         # identify scenes of reference product that are not in derived product
+        log.info(f"Identifying {ref_prod_name} not used in {compared_products_list}")
         missing_scenes_filename = f"scenes_of_{ref_prod_name}_not_in_{comp_prod_name}"
         unmatched_df, cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row = _missing_scenes_info(all_ref_prod_ds, all_comp_prod_ds, temp_dir, output_dir, missing_scenes_filename)
         
-        # extract cloud and shadows information from fmask 
+        # extract cloud and shadows information from fmask
+        log.info("Extracting fmaks info...")
         cloud_info_filename = f"average_fmask_of_{ref_prod_name}_not_in_{comp_prod_name}"
         cloud_df = _fmask_summary(comp_count, cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row, temp_dir, output_dir, cloud_info_filename)
 
         # generate final ouptut figures
+        log.info("Generating output figures...")
         for scenes_included, rowpath_to_exclude in zip(
             ["ALL SCENES", "LAND ONLY", "INLAND AND COAST", "COAST ONLY"],
             [
@@ -164,3 +173,7 @@ def scenes_difference(
 
             _plot_and_save_missing_scenes_and_fmask(diff_df, cloud_df, ref_prod_name, comp_prod_name, scenes_included, temp_dir, output_dir, rowpath_exclude=rowpath_to_exclude)
 
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    scenes_difference()
