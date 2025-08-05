@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
 import logging
 
-from utils.io import _is_s3, _output_folder_and_csv_path, _write_output
+from utils.io import _is_s3, _nodata_output_paths, _write_output
 from processing.no_data import _nodata_same_for_all_bands
 
 from config.constants import all_times_folder_descriptor
@@ -105,7 +105,7 @@ def _plot_and_save_per_product_variable_time(
     log = logging.getLogger(__name__)
 
     # get same folder where joined no_data count CSV was saved
-    output_dir, _ = _output_folder_and_csv_path(product,all_times_folder_descriptor,output_dir)
+    output_dir, _ = _nodata_output_paths(product,all_times_folder_descriptor,output_dir)
 
     # group by product and time (ignore variable for now)
     grouped = df.groupby(['product', 'time_start', 'time_end'])

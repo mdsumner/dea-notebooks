@@ -11,18 +11,8 @@ from datetime import datetime
 import datacube
 import fsspec
 
-from utils.general import (
-    _extract_spatial_index,
-    _extract_central_month_year,
-    _check_for_duplicate_filenames,
-    _check_missing_years_from_central_dates,
-)
-
-from utils.io import (
-    _is_s3,
-    _output_folder_and_csv_path,
-    _write_output,
-)
+from utils.general import _extract_spatial_index,_extract_central_month_year,_check_for_duplicate_filenames,_check_missing_years_from_central_dates
+from utils.io import _is_s3,_nodata_output_paths,_write_output
 
 from config.constants import individual_times_folder_descriptor,all_times_folder_descriptor
 
@@ -187,7 +177,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir):
     temp_output = os.path.join(temp_dir, output_file)
     joined.to_csv(temp_output, index=False)
 
-    _, output_file_path = _output_folder_and_csv_path(product,all_times_folder_descriptor,output_dir)
+    _, output_file_path = _nodata_output_paths(product,all_times_folder_descriptor,output_dir)
 
     log.info(f"Writing merged CSV to {output_file_path}")
     _write_output(temp_output,output_file_path)
@@ -204,7 +194,7 @@ def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
     log = logging.getLogger(__name__)
 
     # Get individual times folder path (S3 or local)
-    individual_dir, _ = _output_folder_and_csv_path(product, individual_times_folder_descriptor, output_dir)
+    individual_dir, _ = _nodata_output_paths(product, individual_times_folder_descriptor, output_dir)
 
     # Setup filesystem and path for individual CSVs
     fs, individual_path = fsspec.core.url_to_fs(individual_dir)
@@ -234,7 +224,7 @@ def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
     joined.to_csv(temp_output, index=False)
 
     # Determine final output folder and CSV path
-    _, output_file_path = _output_folder_and_csv_path(product, all_times_folder_descriptor, output_dir)
+    _, output_file_path = _nodata_output_paths(product, all_times_folder_descriptor, output_dir)
 
     log.info(f"Writing merged CSV to {output_file_path}")
     _write_output(temp_output, output_file_path)

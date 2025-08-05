@@ -18,8 +18,10 @@ def _is_s3(path):
     return uu.scheme == "s3"
 
 
-def _output_folder_and_csv_path(product,folder_descriptor,output_dir,time_start=None,time_end=None):
+
+def _nodata_output_paths(product,folder_descriptor,output_dir,time_start=None,time_end=None):
     """
+    Used in no-data count pipeline.
     Constructs output folder path and CSV file path based on product, time range, and defined output main directory.
     """
     output_dir = output_dir.rstrip("/")
@@ -37,6 +39,26 @@ def _output_folder_and_csv_path(product,folder_descriptor,output_dir,time_start=
             output_file_path = os.path.join(output_dir, f"{product}.csv")
 
     return output_dir, output_file_path
+
+
+
+def _diff_scenes_output_paths(output_dir,file_name,plots=False):
+    """
+    Used in scenes difference pipeline.
+    Constructs output path either in local file system of S3
+    """
+    output_dir = output_dir.rstrip("/")
+    if _is_s3(output_dir):
+        if plots:
+            output_file_path = f"{output_dir}/scenes_differences_qaqc/plots/{file_name}"
+        else:
+            output_file_path = f"{output_dir}/scenes_differences_qaqc/{file_name}"
+    else:
+        if plots:
+            output_file_path = os.path.join(output_dir,"scenes_differences_qaqc","plots",file_name)
+        else:
+            output_file_path = os.path.join(output_dir,"scenes_differences_qaqc",file_name)
+    return output_file_path
 
 
 

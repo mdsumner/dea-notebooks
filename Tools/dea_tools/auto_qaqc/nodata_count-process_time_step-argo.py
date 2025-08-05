@@ -27,7 +27,7 @@ import click
 import tempfile
 from processing.no_data import _process_product_one_time_range
 from config.constants import individual_times_folder_descriptor
-from utils.io import _output_folder_and_csv_path, _write_output
+from utils.io import _nodata_output_paths, _write_output
 
 @click.command()
 @click.option(
@@ -94,7 +94,7 @@ def process_single_time_step(product, start_date, end_date, output_dir):
         temp_csv = _process_product_one_time_range(product, time_range, temp_dir)
 
         # Determine final output path (filename)
-        _, final_output_path = _output_folder_and_csv_path(
+        _, final_output_path = _nodata_output_paths(
             product,
             individual_times_folder_descriptor,
             output_dir,
