@@ -1,6 +1,6 @@
 # landsat_scenes_difference.py
 """
-Tools for comparing spatial-temporal coverage between two scene-based satellite products
+Tools for comparing spatial-temporal coverage between two scene-based Landsat products
 (e.g., DEA Landsat ARD vs derived products like water observations)
 using local processing and visualisation workflows.
 

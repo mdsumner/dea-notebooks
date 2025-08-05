@@ -1,6 +1,4 @@
 """
-Module: utils_io.py
-
 Utility functions for handling input/output operations.
 """
 

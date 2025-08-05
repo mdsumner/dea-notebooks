@@ -1,3 +1,7 @@
+"""
+Plotting utilities for visualising differences between number of scenes of two Landsat products
+"""
+
 import os
 import matplotlib.pyplot as plt
 import seaborn as sns

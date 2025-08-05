@@ -1,3 +1,7 @@
+"""
+Processing functions for scenes differences QA/QC
+"""
+
 import os
 import pandas as pd
 from utils.io import _write_output, _diff_scenes_output_paths

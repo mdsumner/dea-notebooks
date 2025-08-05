@@ -1,11 +1,5 @@
 """
-General utility functions for metadata extraction, time parsing and sanity checks
-
-Includes:
-- Dataset spatial indexing
-- Filename-based date parsing
-- Duplicate and missing year checks
-- Time range generation from datacube index
+General utility functions for auto QA/QC module
 """
 
 from datetime import datetime

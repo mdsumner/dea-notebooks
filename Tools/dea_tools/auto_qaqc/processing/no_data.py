@@ -1,5 +1,5 @@
 """
-Processing functions for DEA missing data QA/QC
+Processing functions for missing data QA/QC
 """
 
 import os
