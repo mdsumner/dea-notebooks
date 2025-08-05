@@ -66,7 +66,8 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
     type=str,
     required=True,
     help="Comma-separated list of reference products. "
-    "Commonly, ARD products (e.g., 'ga_ls8c_ard_3,ga_ls9c_ard_3'). "
+    "Commonly, ARD products (e.g., ga_ls8c_ard_3,ga_ls9c_ard_3). "
+    "Should be equivalent product, as their scenes will be considered as one product. "
     "Can also be one product only"
 )
 @click.option(
@@ -74,7 +75,8 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
     type=str,
     required=True,
     help="Comma-separated list of products that are compared to reference once. "
-    "Commonly, derived summary products (e.g., 'ga_ls_wo_3'). "
+    "Commonly, derived summary products (e.g., ga_ls_wo_3). "
+    "Should be equivalent product, as their scenes will be considered as one product. "
     "Usually, one product only rather than a list"
 )
 @click.option(
@@ -82,27 +84,27 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
     type=str,
     required=True,
     help="Start date of period of interest "
-    "in the format 'YYYY-MM-DD'."
+    "in the format YYYY-MM-DD."
 )
 @click.option(
     "--end_date",
     type=str,
     required=True,
     help="End date of period of interest "
-    "in the format 'YYYY-MM-DD'."
+    "in the format YYYY-MM-DD."
 )
 @click.option(
     "--maturity",
     type=str,
     required=True,
-    help="Maturity of scenes to consider - 'final','interim','nrt'. "
+    help="Maturity of scenes to consider - final, interim, nrt'. "
     "Use 'all' if no filtering is needed"
 )
 @click.option(
     "--output_dir",
     type=str,
     required=True,
-    help="directory where to save output, a folder will be created"
+    help="directory where to save output, a folder will be created."
 )
 
 def scenes_difference(
@@ -114,8 +116,49 @@ def scenes_difference(
     output_dir,
 ):
     """
-    
+    Compare scene availability between two sets of DEA products over a given time range.
+    - Loads datasets for each product within the specified date range.
+    - Counts scenes per path/row for both reference and comparison products (e.g. ARD product and derived product).
+    - Computes absolute and percentage differences in scene counts.
+    - Identifies reference product scenes missing from the comparison product.
+    - Summarises cloud and shadow coverage using fmask for missing scenes.
+    - Generates visual outputs for different geographic filters (e.g., land-only, coastal scenes).
+
+    Parameters:
+    ----------
+    reference_products : str
+        Comma-separated list of DEA product names to use as the reference baseline
+        Should be equivalent product, as their scenes will be considered as one product
+        (e.g., 'ga_ls8c_ard_3,ga_ls9c_ard_3').
+
+    compared_products : str
+        Comma-separated list of DEA product names to compare against the reference
+        Should be equivalent product, as their scenes will be considered as one product
+        (e.g., 'ga_ls_wo_3').
+
+    start_date : str
+        Start date of the analysis period in 'YYYY-MM-DD' format.
+
+    end_date : str
+        End date of the analysis period in 'YYYY-MM-DD' format.
+
+    maturity : str
+        Maturity level of the datasets to include (e.g., 'final', 'interim', 'nrt').
+        Use 'all' if no maturity filtering is needed.
+
+    output_dir : str
+        Directory path where output CSVs and plots will be saved.
+        Sub-folders will be created
+
+    Returns:
+    -------
+    None
+        Outputs are saved to the specified directory and include:
+        - CSVs of scene counts and differences.
+        - CSVs of missing scenes and Fmask summaries.
+        - Plots visualising scene differences and cloud/shadow statistics.
     """
+
     log = logging.getLogger(__name__)
     input_params = locals()
     log.info(f"Running comparison of number of scenes for the parameters: {input_params}")
