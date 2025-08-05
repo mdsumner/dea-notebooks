@@ -151,17 +151,17 @@ def scenes_difference(
         diff_df, perc_df = _diff_scenes(ref_count, comp_count, temp_dir, output_dir, diff_filename, perc_filename)
 
         # identify scenes of reference product that are not in derived product
-        log.info(f"Identifying {ref_prod_name} not used in {comp_prod_name}")
+        log.info(f"Identifying {ref_prod_name} not used in {comp_prod_name}...\n")
         missing_scenes_filename = f"scenes_of_{ref_prod_name}_not_in_{comp_prod_name}"
         unmatched_df, cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row = _missing_scenes_info(all_ref_prod_ds, all_comp_prod_ds, temp_dir, output_dir, missing_scenes_filename)
         
         # extract cloud and shadows information from fmask
-        log.info("Extracting fmaks info...")
+        log.info("Extracting fmaks info...\n")
         cloud_info_filename = f"average_fmask_of_{ref_prod_name}_not_in_{comp_prod_name}"
         cloud_df = _fmask_summary(comp_count, cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row, temp_dir, output_dir, cloud_info_filename)
 
         # generate final ouptut figures
-        log.info("Generating output figures...")
+        log.info("Generating output figures...\n")
         for scenes_included, rowpath_to_exclude in zip(
             ["ALL SCENES", "LAND ONLY", "INLAND AND COAST", "COAST ONLY"],
             [

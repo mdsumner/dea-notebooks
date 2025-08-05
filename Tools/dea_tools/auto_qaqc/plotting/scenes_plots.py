@@ -29,22 +29,19 @@ def _plot_and_save_missing_scenes_and_fmask(
     cloud_df['path'] = cloud_df['path'].astype(int)
     cloud_df['row'] = cloud_df['row'].astype(int)
 
-    # apply mask if any scenes should be excluded
+    # create mask
+    mask = pd.DataFrame(
+        False, # start by filling with all False values
+        index=diff_df.index, # use same structure of diff_df
+        columns=diff_df.columns
+    )
     if rowpath_exclude:
-        # create empty mask and add cells to exlcude
-        mask = pd.DataFrame(
-            False, # start by filling with all False values
-            index=diff_df.index, # use same structure of diff_df
-            columns=diff_df.columns
-        )
-        # add True if identified as tile to exclude
-        for (path, row) in rowpath_exclude:
+        for (row, path) in rowpath_exclude:
             if row in mask.index and path in mask.columns:
                 mask.at[row, path] = True
 
-        # set path/row combos to exclude to nan
-        diff_df = diff_df.mask(mask)
-
+    # apply mask 
+    diff_df_masked = diff_df.mask(mask)
 
     # create empty matrix to be filled with text for the figure
     annot_matrix = pd.DataFrame(
@@ -60,13 +57,16 @@ def _plot_and_save_missing_scenes_and_fmask(
         val = row['avg_cloud_plus_shadow_fmask']
         annot_matrix.at[r, path] = f"{val:.1f}"
 
+    # apply mask
+    annot_matrix_masked = annot_matrix.mask(mask)
+
     # heatmap
     plt.figure(figsize=(14, 10))
     sns.set(style="whitegrid")
 
     ax = sns.heatmap(
-        diff_df, # this will define the colour hue based on the number of reference scenes missing from product to compare
-        annot=annot_matrix, # info on mean cloud+shadow cover per path/row of reference scenes missing from product to compare
+        diff_df_masked, # this will define the colour hue based on the number of reference scenes missing from product to compare
+        annot=annot_matrix_masked, # info on mean cloud+shadow cover per path/row of reference scenes missing from product to compare
         fmt='',
         cmap='YlOrRd',
         linewidths=0.5,
@@ -84,7 +84,7 @@ def _plot_and_save_missing_scenes_and_fmask(
     plt.tight_layout()
     
     # define output file name
-    out_file_name = f"missing_{ref_scenes_name}_from_{compare_scenes_name}_{scenes_included.replace(' ','_'.lower())}"
+    out_file_name = f"missing_{ref_scenes_name}_from_{compare_scenes_name}_{scenes_included.replace(' ','_'.lower())}.png"
     # save to temporary directory
     temp_file_path = os.path.join(temp_dir,out_file_name)
     plt.savefig(temp_file_path)
