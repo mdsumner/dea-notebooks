@@ -109,7 +109,7 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
 @click.option(
     "--vmax",
     type=str,
-    required=True,
+    required=False,
     help="Upper limit of number of unmatched scenes to be used for the colour scheme of output figures."
 )
 
