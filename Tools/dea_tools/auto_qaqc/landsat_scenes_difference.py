@@ -96,9 +96,9 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
 @click.option(
     "--maturity",
     type=str,
-    required=True,
+    required=False,
     help="Maturity of scenes to consider - final, interim, nrt'. "
-    "Use 'all' if no filtering is needed"
+    "Do not include it if no filtering is needed"
 )
 @click.option(
     "--output_dir",
@@ -162,6 +162,10 @@ def scenes_difference(
     log = logging.getLogger(__name__)
     input_params = locals()
     log.info(f"Running comparison of number of scenes for the parameters: {input_params}")
+
+    # if no `maturity` is defined, use all maturities
+    if not maturity:
+        maturity = 'all'
 
     # process input product list
     reference_products_list = [i.strip() for i in reference_products.split(',')]
