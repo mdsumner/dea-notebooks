@@ -104,7 +104,13 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
     "--output_dir",
     type=str,
     required=True,
-    help="directory where to save output, a folder will be created."
+    help="Directory where to save output, a folder will be created."
+)
+@click.option(
+    "--vmax",
+    type=str,
+    required=True,
+    help="Upper limit of number of unmatched scenes to be used for the colour scheme of output figures."
 )
 
 def scenes_difference(
@@ -114,6 +120,7 @@ def scenes_difference(
     end_date,
     maturity,
     output_dir,
+    vmax,
 ):
     """
     Compare scene availability between two sets of DEA products over a given time range.
@@ -150,6 +157,10 @@ def scenes_difference(
         Directory path where output CSVs and plots will be saved.
         Sub-folders will be created
 
+    vmax : int
+        Upper limit of number of unmatched scenes to be used for colour scheme
+        of output figures 
+
     Returns:
     -------
     None
@@ -166,6 +177,10 @@ def scenes_difference(
     # if no `maturity` is defined, use all maturities
     if not maturity:
         maturity = 'all'
+
+    # if no `vmax` is defined, default to 20
+    if not vmax:
+        vmax = 20
 
     # process input product list
     reference_products_list = [i.strip() for i in reference_products.split(',')]
@@ -218,7 +233,7 @@ def scenes_difference(
                 rowpath_all_land + rowpath_all_ocean,
             ]):
 
-            _plot_and_save_missing_scenes_and_fmask(diff_df, cloud_df, ref_prod_name, comp_prod_name, scenes_included, temp_dir, output_dir, rowpath_exclude=rowpath_to_exclude)
+            _plot_and_save_missing_scenes_and_fmask(diff_df, cloud_df, ref_prod_name, comp_prod_name, scenes_included, temp_dir, output_dir, rowpath_exclude=rowpath_to_exclude, vmax=vmax)
 
 
 if __name__ == "__main__":

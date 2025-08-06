@@ -18,7 +18,8 @@ def _plot_and_save_missing_scenes_and_fmask(
     scenes_included,
     temp_dir,
     output_dir,
-    rowpath_exclude = None
+    rowpath_exclude = None,
+    vmax = 20
 ):
     """
     Generates a heatmap showing missing scene counts with annotated 
@@ -67,7 +68,7 @@ def _plot_and_save_missing_scenes_and_fmask(
     fig, ax = plt.subplots(figsize=(14, 10))
 
     data_array = diff_df_masked.values
-    img = ax.imshow(data_array, cmap='YlOrRd', vmin=0, vmax=18)
+    img = ax.imshow(data_array, cmap='YlOrRd', vmin=0, vmax=vmax)
 
     # add colorbar
     cbar = plt.colorbar(img, ax=ax)
@@ -121,7 +122,8 @@ def _plot_and_save_missing_scenes_and_fmask_OLD(
     scenes_included,
     temp_dir,
     output_dir,
-    rowpath_exclude = None
+    rowpath_exclude = None,
+    vmax = 20
 ):
     """
     Generates a heatmap showing missing scene counts with annotated 
@@ -181,7 +183,7 @@ def _plot_and_save_missing_scenes_and_fmask_OLD(
         cbar_kws={'label': 'Missing Scenes Count'},
         annot_kws={'size': 8, 'color': 'black'},
         vmin=0,      
-        vmax=18     
+        vmax=vmax     
     )
 
     ax.set_title(f'Missing {ref_scenes_name} Scenes compared to {compare_scenes_name}\n(Color = Count, Text = Avg Cloud+Shadow %)\n{scenes_included}', fontsize=14)
