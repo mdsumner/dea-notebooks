@@ -9,11 +9,13 @@ from utils.io import _write_output, _diff_scenes_output_paths
 
 def _count_scenes(all_prod_ds, temp_dir, output_dir, out_file_name, maturity):
     """
-    Counts the number of scenes per path/row for selected products and time range, optionally filtered by dataset maturity.
-    Use "all" for `maturity` if no maturity filtering is needed, otheriwse define the maturity (e.g."final")
-    Outputs a DataFrame with rows as index and paths as columns showing scene counts and saves it as a CSV.
+    Counts the number of scenes per path/row for selected products 
+    and time range, optionally filtered by dataset maturity.
+    Use "all" for `maturity` if no maturity filtering is needed, 
+    otheriwse define the maturity (e.g."final","interim","nrt").
+    Outputs a DataFrame with rows as index and paths as columns showing 
+    scene counts and saves it as a CSV.
     """
-
     # filter by maturity unless "all" is selected
     if maturity != "all":
         all_prod_ds = [ds for ds in all_prod_ds if ds.metadata_doc.get("properties", {}).get("dea:dataset_maturity") == maturity]
@@ -50,13 +52,13 @@ def _count_scenes(all_prod_ds, temp_dir, output_dir, out_file_name, maturity):
     return pivot_df
 
 
+
 def _reduce_to_common_scenes(scenes_count_reference, scenes_count_comparison):
     """
     Aligns two scene count DataFrames to have the same columns (paths) and index (rows).
-    Ensures both datasets are directly comparable by reducing to shared spatial coverage.
+    Ensures both datasets are directly comparable.
     Returns the filtered reference and comparison DataFrames.
     """
-
     # reduce to columns in common
     scenes_count_reference = scenes_count_reference[[c for c in scenes_count_reference.columns if c in scenes_count_comparison.columns]]
     scenes_count_comparison = scenes_count_comparison[[c for c in scenes_count_reference.columns]]
@@ -73,14 +75,14 @@ def _reduce_to_common_scenes(scenes_count_reference, scenes_count_comparison):
     return scenes_count_reference, scenes_count_comparison
 
 
+
 def _diff_scenes(scenes_count_reference, scenes_count_comparison, temp_dir, output_dir, diff_file_name, perc_file_name):
     """
     Computes absolute and percentage differences in scene counts between two products. 
-    E.g. ARD vs a derivative product such as water observations summaries.
-    Assumes inputs are outputs from _reduce_to_common_scenes().
+    E.g. ARD vs a derivative product such as water observations.
+    Assumes input DataFrames are outputs from _reduce_to_common_scenes().
     Saves both difference outputs as CSV files and returns them.
     """
-
     # absolute difference
     diff = scenes_count_reference - scenes_count_comparison
     # define output file name
@@ -108,13 +110,13 @@ def _diff_scenes(scenes_count_reference, scenes_count_comparison, temp_dir, outp
 
 def _missing_scenes_info(all_ds_reference, all_ds_comparison, temp_dir, output_dir, out_file_name):
     """
-    Assumes all_ds_* inputs can be generated with _select_scenes().
-    Identifies reference scenes (e.g. ARD) that are missing in a comparison product (e.g. derivative datasets like WOFS).
-    For each unmatched scene, it extracts path, row, datetime, and fmask values for cloud and shadow.
+    Identifies extra reference scenes (e.g. ARD) compared to a target product (e.g. derivative datasets like WOFS).
+    For each unmatched scene, it extracts path, row, datetime, and fmask values for cloud and cloud shadows.
     It also builds dictionaries summarising cloud, shadow, and combined cloud+shadow values by path/row.
+    It can assist with understanding why a baseline scene was excluded from the computation of a derived product.
+    Assumes that the all_ds_* inputs were generated with _select_scenes().
     Outputs a CSV listing missing scenes and returns the scene info and fmask dictionaries for further analysis.
     """
-
     product_to_compare_scenes_keys = []
 
     for ds in all_ds_comparison:
@@ -178,7 +180,6 @@ def _missing_scenes_info(all_ds_reference, all_ds_comparison, temp_dir, output_d
 
 
 
-
 def _fmask_summary(
     count_scenes_comparison, 
     cloud_by_path_row, 
@@ -189,12 +190,11 @@ def _fmask_summary(
     out_file_name,
 ):
     """
-    Summarises fmask info by path/row combination (average all time steps in same location).
+    Summarises fmask info by path/row combination (average all time steps in same cell).
     The dictionaries cloud_by_path_row, shadow_by_path_row, cloud_plus_shadow_by_path_row
-    only includes reference scenes not in the product to compare 
-    (e.g., only include ARD landsat scenes not in a derived product, such as water observations)
-
-    Assumes count_scenes_comparison is output from _reduce_to_common_scenes() ofr the product to compare.
+    only includes reference scenes not in the traget product to compare
+    (e.g., only include ARD Landsat scenes not in a derived product, such as water observations)
+    Assumes count_scenes_comparison was generated with _reduce_to_common_scenes().
     """
 
     cloud_stats = {} # dictionary to fill with summary stats per path/row

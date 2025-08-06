@@ -52,9 +52,8 @@ import tempfile
 from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
-from processing.no_data import _process_product_one_time_range, _merge_all_times_outputs
-from plotting.no_data_plots import _plot_and_save_per_product_variable_time
-
+from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
+from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 
 
 @click.command()

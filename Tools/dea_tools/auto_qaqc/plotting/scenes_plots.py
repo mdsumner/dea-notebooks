@@ -16,7 +16,7 @@ def _plot_and_save_missing_scenes_and_fmask(
     cloud_df, 
     ref_scenes_name, 
     compare_scenes_name, 
-    scenes_included, # e.g. "ALL SCENES", "LAND ONLY", "INLAND AND COAST", "COAST ONLY"
+    scenes_included,
     temp_dir,
     output_dir,
     rowpath_exclude = None
@@ -25,8 +25,8 @@ def _plot_and_save_missing_scenes_and_fmask(
     Generates a heatmap showing missing scene counts with annotated 
     mean cloud+shadow percentages. Optionally masks excluded tiles (e.g., ocean) 
     Saves the plot as a PNG.
+    Examples of `scenes_included`: "ALL SCENES","LAND ONLY","INLAND AND COAST","COAST ONLY"
     """
-
     # ensure path and row are integers in both df
     diff_df.columns = diff_df.columns.astype(int)
     diff_df.index = diff_df.index.astype(int)
@@ -95,4 +95,3 @@ def _plot_and_save_missing_scenes_and_fmask(
     # copy it into final local destination or S3
     final_output_path = _diff_scenes_output_paths(output_dir,out_file_name, plots=True) 
     _write_output(temp_file_path, final_output_path)
-

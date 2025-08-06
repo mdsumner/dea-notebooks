@@ -1,17 +1,17 @@
 # landsat_scenes_difference.py
 """
 Tools for comparing spatial-temporal coverage between two scene-based Landsat products
-(e.g., DEA Landsat ARD vs derived products like water observations)
-using local processing and visualisation workflows.
+(e.g., DEA Landsat ARD vs derived products like water observations).
 
 While this script is designed with ARD vs derived product comparisons in mind,
 it is generalisable to any two compatible scene-based products with path/row metadata.
 It enables to quantify missing scenes, assess quality via fmask statistics,
 and visualise spatial gaps across the DEA Landsat grid.
+It can assist with understanding why baseline scenes were excluded from the computation
+of a derived product.
 
-This is not intended for use in distributed computing environments
-(such as Kubernetes or Argo Workflows). Other scripts were developed for that purpose
-to enable horizontal scalability across multiple pods.
+This can be used in distributed computing environments (such as Kubernetes or Argo Workflows).
+However, it does not have large computational requirements, so caution is needed to not waste resources and costs.
 
 Key Features:
 -------------

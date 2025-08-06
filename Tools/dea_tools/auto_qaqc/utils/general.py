@@ -83,9 +83,9 @@ def _generate_time_ranges(product_name):
 
 def _select_scenes(list_products, start_date, end_date):
     """
-    Retrieves datasets for a list of products within a specified time range using a fresh Datacube instance..
-    It takes a list of products, so similar products that can be combined (e.g., ga_ls8c_ard_3 and ga_ls9c_ard_3)
-    Date format: YYYY-MM-DD
+    Retrieves datasets for a list of products within a specified time range.
+    It takes a list of products, ideally similar products that can be combined (e.g., ga_ls8c_ard_3,ga_ls9c_ard_3)
+    Dates format: YYYY-MM-DD
     """
 
     # individual instance every process to avoid issues accessing data

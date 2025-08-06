@@ -8,7 +8,7 @@ individual_times_folder_descriptor = 'no_data_count_one_time_range'
 all_times_folder_descriptor = 'no_data_count_all_times'
 
 
-# rows/path tuples of scenes with only ocean in them
+# Landsat row/path tuples of scenes with only ocean in them
 rowpath_all_ocean = [
     (67,123),(67,122),(68,128),(68,97),(69,111),(70,112),(70,111),
     (71,94),(71,93),(72,113),(72,112),(72,94),(72,93),
@@ -16,7 +16,7 @@ rowpath_all_ocean = [
     (75,90),(75,89),(75,88),(76,88),(80,79),(82,84)
 ]
 
-# row/path tuples of scenes on land only
+# Landsat row/path tuples of scenes on land only
 rowpath_all_land = [
     (72,102),(73,102),(74,102),(75,102),(76,102),(77,102),(78,102),
     (79,102),(80,102),(81,102),(76,93),(77,93),(78,93),(79,93),(80,93),
@@ -50,7 +50,7 @@ rowpath_all_land = [
     (80,111),(81,111),(82,111),(83,111)
 ]
 
-# row/path tuples of scenes on the coast (both ocean and land)
+# Landsat row/path tuples of scenes on the coast (containing both ocean and land)
 rowpath_coast = [
     (68,102),(69,102),(70,102),(71,102),(82,102),(83,102),(74,93),(75,93),
     (86,93),(87,93),(88,93),(69,109),(70,109),(71,109),(72,109),(83,109),

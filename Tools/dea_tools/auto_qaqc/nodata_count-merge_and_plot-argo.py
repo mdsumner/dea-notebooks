@@ -27,12 +27,11 @@ GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 Last modified: August 2025
 """
 
-import os
 import tempfile
 import click
 
-from processing.no_data import _merge_all_times_outputs_s3
-from plotting.no_data_plots import _plot_and_save_per_product_variable_time
+from processing.nodata import _merge_all_times_outputs_s3
+from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 
 
 @click.command()
