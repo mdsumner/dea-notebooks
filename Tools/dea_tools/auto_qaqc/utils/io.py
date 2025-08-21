@@ -33,7 +33,8 @@ def _nodata_output_paths(product,folder_descriptor,output_dir,time_start=None,ti
     if _is_s3(output_dir):
         output_dir = f"{output_dir}/{product}_{folder_descriptor}"
         if all([time_start, time_end]):
-            output_file_path = f"{output_dir}/{product}_{time_start}_{time_end}.csv".replace(":", "-")
+            output_file_name = f"{product}_{time_start}_{time_end}.csv".replace(":", "-")
+            output_file_path = f"{output_dir}/{output_file_name}"
         else:
             output_file_path = f"{output_dir}/{product}.csv"
     else:
@@ -90,4 +91,5 @@ def _write_output(temp_output_path,final_output_path):
         output_dir = os.path.dirname(final_output_path)
         os.makedirs(output_dir, exist_ok=True) # create output folder (which was added to pre-defined output dir)
         shutil.copy(temp_output_path, final_output_path)
+
     log.info(f"... Done!")
