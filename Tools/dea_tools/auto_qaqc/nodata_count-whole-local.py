@@ -18,7 +18,7 @@ Key Features:
   The figures show a mean of missing data across all bands of a product for each time step.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
-- Handles both local and S3 output destinations.
+- Work for local output destinations.
 
 Output Structure:
 -----------------
@@ -182,4 +182,5 @@ def process_product(
     
 
 if __name__ == "__main__":
+
     process_product()
