@@ -12,7 +12,7 @@ from matplotlib.colors import ListedColormap
 import logging
 
 from utils.io import _is_s3, _nodata_output_paths, _write_output
-from processing.no_data import _nodata_same_for_all_bands
+from processing.nodata import _nodata_same_for_all_bands
 
 from config.constants import all_times_folder_descriptor
 
@@ -173,5 +173,6 @@ def _plot_and_save_per_product_variable_time(
             else:
                 output_file_path = os.path.join(output_dir, "plots", f"{safe_filename}.png")
             _write_output(temp_filepath,output_file_path)
+
 
 
