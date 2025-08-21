@@ -8,6 +8,12 @@ import subprocess
 from urllib.parse import urlparse
 
 
+logging.basicConfig(
+    level=logging.INFO,  
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+)
+log = logging.getLogger(__name__)
+
 def _is_s3(path):
     """
     Checks if a given path is an S3 URI.
@@ -64,6 +70,7 @@ def _write_output(temp_output_path,final_output_path):
     """
     Copies a temporary output file to its final destination, handling both local and S3 paths.
     """
+    log.info(f"Writing output at {final_output_path}...")
     if _is_s3(final_output_path): # copy output to S3
         subprocess.run(
             [
@@ -82,3 +89,4 @@ def _write_output(temp_output_path,final_output_path):
         output_dir = os.path.dirname(final_output_path)
         os.makedirs(output_dir, exist_ok=True) # create output folder (which was added to pre-defined output dir)
         shutil.copy(temp_output_path, final_output_path)
+    log.info(f"... Done!")
