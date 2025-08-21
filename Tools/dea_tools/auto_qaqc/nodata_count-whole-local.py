@@ -4,7 +4,7 @@ Tools for assessing missing data (NaNs and NoData values) in DEA datasets
 over specified time ranges using local parallel processing.
 
 This is not intended for use in distributed computing environments
-(such as Kubernetes or Argo Workflows). Other scritps were developed for this applciation
+(such as Kubernetes or Argo Workflows). Other scritps were developed for this application
 enabling horizontal scalability by parallelising across multiple pods.
 
 Key Features:
@@ -184,3 +184,4 @@ def process_product(
 if __name__ == "__main__":
 
     process_product()
+
