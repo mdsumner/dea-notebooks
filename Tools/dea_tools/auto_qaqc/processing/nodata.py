@@ -193,7 +193,7 @@ def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
     """
     log = logging.getLogger(__name__)
 
-    # Get individual times folder path (S3 or local)
+    # Get individual times folder path
     individual_dir, _ = _nodata_output_paths(product, individual_times_folder_descriptor, output_dir)
 
     # Setup filesystem and path for individual CSVs
@@ -295,3 +295,4 @@ def _nodata_same_for_all_bands(
             output_file_path = os.path.join(output_dir, all_times_folder_descriptor, filename)
         _write_output(temp_filepath,output_file_path)
         return False
+
