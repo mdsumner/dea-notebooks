@@ -15,12 +15,11 @@ However, it does not have large computational requirements, so caution is needed
 
 Key Features:
 -------------
-- Selects datasets for each product over a defined time range.
-- Counts scenes per Landsat path/row and outputs CSVs for each product.
-- Aligns scene counts to shared spatial coverage for direct comparison.
-- Computes absolute and percentage differences in scene counts between products.
-- Identifies reference scenes (e.g. ARD scenes) missing in the comparison product (e.g. Water Observations) and extracts cloud/shadow fmask values.
-- Summarises fmask statistics (cloud, shadow, combined) for missing scenes by path/row outputs CSVs.
+- Selects datasets (scenes) for each product over a defined time range.
+- Counts scenes per Landsat path/row and save output as CSVs for each product.
+- Computes absolute and percentage differences in scene counts between products in each path/row.
+- Identifies specific reference scenes (e.g. ARD scenes) missing in the comparison product (e.g. Water Observations) and extracts cloud/shadow fmask values.
+- Summarises fmask statistics (cloud, shadow, combined) for missing scenes by path/row and save them in a CSV.
 - Generates annotated heatmaps showing missing scene counts and average cloud+shadow percentages in each path/row.
 
 Output Structure:
@@ -238,4 +237,5 @@ def scenes_difference(
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
     scenes_difference()
