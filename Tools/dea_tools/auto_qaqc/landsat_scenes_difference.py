@@ -232,10 +232,11 @@ def scenes_difference(
                 rowpath_all_land + rowpath_all_ocean,
             ]):
 
-            _plot_and_save_missing_scenes_and_fmask(diff_df, cloud_df, ref_prod_name, comp_prod_name, scenes_included, temp_dir, output_dir, rowpath_exclude=rowpath_to_exclude, vmax=vmax)
+            _plot_and_save_missing_scenes_and_fmask(diff_df, cloud_df, ref_prod_name, comp_prod_name, scenes_included, temp_dir, output_dir, start_date, end_date, rowpath_exclude=rowpath_to_exclude, vmax=vmax)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     scenes_difference()
+
