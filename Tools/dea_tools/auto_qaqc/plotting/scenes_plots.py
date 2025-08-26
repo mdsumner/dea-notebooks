@@ -18,6 +18,8 @@ def _plot_and_save_missing_scenes_and_fmask(
     scenes_included,
     temp_dir,
     output_dir,
+    start_date,
+    end_date,
     rowpath_exclude = None,
     vmax = 20
 ):
@@ -101,11 +103,11 @@ def _plot_and_save_missing_scenes_and_fmask(
                         fontsize=8, color='black'
                     )
 
-    ax.set_title(f'Missing {ref_scenes_name} Scenes compared to {compare_scenes_name}\n(Color = Count, Text = Avg Cloud+Shadow %)\n{scenes_included}', fontsize=14)
+    ax.set_title(f'Missing {ref_scenes_name} Scenes compared to {compare_scenes_name}\n(Color = Count, Text = Avg Cloud+Shadow %)\n{scenes_included}\n{start_date} to {end_date}', fontsize=14)
     plt.tight_layout()
 
     # define output file name
-    out_file_name = f"missing_{ref_scenes_name}_from_{compare_scenes_name}_{scenes_included.replace(' ','_'.lower())}.png"
+    out_file_name = f"missing_{ref_scenes_name}_from_{compare_scenes_name}_{scenes_included.replace(' ','_'.lower())}_{start_date}_to_{end_date}.png"
     # save to temporary directory
     temp_file_path = os.path.join(temp_dir,out_file_name)
     plt.savefig(temp_file_path)
