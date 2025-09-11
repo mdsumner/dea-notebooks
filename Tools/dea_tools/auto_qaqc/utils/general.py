@@ -69,6 +69,7 @@ def _check_missing_years_from_central_dates(central_dates):
         return
 
 
+
 def _generate_time_ranges(product_name):
     """
     Retrieves all available time ranges for a product from the datacube index.
@@ -79,6 +80,26 @@ def _generate_time_ranges(product_name):
     for ds in datasets:
         time_ranges.add((ds.time.begin.date().isoformat(), ds.time.end.date().isoformat()))
     return sorted(time_ranges)
+
+
+
+def _five_previous_time_ranges(all_ranges_list, target_time_range):
+    """
+    Retrives most recent 5 time steps of the target time step. Or fewer if 5 not available.
+    Time steps are treated as time ranges (start and end date of summary product)
+    Time ranges are tuples of (start_date, end_date) as ISO strings.
+    """
+
+    # if time ranges come from _generate_time_ranges() they should be already sorted, but just in case:
+    sorted_ranges = sorted(all_ranges_list)
+
+    target_index = sorted_ranges.index(target_time_range)
+
+    start_index = max(0, target_index - 5) # go back 5 time steps, if not enough then take all (i.e. start from 0)
+    previous_ranges = sorted_ranges[start_index:target_index]
+    
+    return previous_ranges
+
 
 
 def _select_scenes(list_products, start_date, end_date):

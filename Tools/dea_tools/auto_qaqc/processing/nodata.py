@@ -11,7 +11,7 @@ from datetime import datetime
 import datacube
 import fsspec
 
-from utils.general import _extract_spatial_index,_extract_central_month_year,_check_for_duplicate_filenames,_check_missing_years_from_central_dates
+from utils.general import _extract_spatial_index,_extract_central_month_year,_check_for_duplicate_filenames,_check_missing_years_from_central_dates,_five_previous_time_ranges
 from utils.io import _is_s3,_nodata_output_paths,_write_output
 
 from config.constants import individual_times_folder_descriptor,all_times_folder_descriptor
@@ -23,7 +23,7 @@ logging.basicConfig(
 )
 
 
-def _process_product_one_time_range(product, time_range, temp_dir):
+def _process_product_one_time_range(product, time_range, temp_dir, save_temp=True):
     """
     Processes a single product over a specified time range.
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
@@ -68,9 +68,7 @@ def _process_product_one_time_range(product, time_range, temp_dir):
     }
     df = pd.DataFrame({col: pd.Series(dtype=dt) for col, dt in base_columns.items()})
 
-    # intermediary files (each individual time step) will be saved in temporary folder
-    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
-
+    
     for idx, ds in enumerate(datasets, 1):
         count = 1
 
@@ -141,10 +139,44 @@ def _process_product_one_time_range(product, time_range, temp_dir):
     elif "path" in df.columns and "row" in df.columns:
         df = df.sort_values(["path", "row"])
 
-    df.to_csv(temp_output, index=False)
-    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
+    if save_temp = True: # 
+        # intermediary files (each individual time step) will be saved in temporary folder
+        temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+        df.to_csv(temp_output, index=False)
+        log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
+        return temp_output # this is needed for processing time step with Argo
 
-    return temp_output
+    else: # this is needed for _process_product_one_time_range_auto_thresholds
+        return df
+
+
+
+def _process_product_one_time_range_auto_thresholds(product, time_range, all_ranges_list, temp_dir):
+    """
+    Processes a single product over a specified time range. Include filtering using thresholds of
+    previous five years, or all previous years if fewer than five.
+    Saves a CSV file with missing data statistics for each dataset and band in the time range.
+    """
+    # first log
+    log = logging.getLogger(__name__)
+    input_params = locals()
+    run_id = f"[{product}] [{time_range}]"
+    log.info(f"{run_id}: Using parameters {input_params}")
+
+    # get previous ranges
+    previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
+
+    # generate threshold
+    log.info(f"Generate threshold for [{run_id}], using {previous_ranges}")
+
+    list_df = []
+    for step in previous_ranges:
+        list_df.append(_process_product_one_time_range(product, time_range, temp_dir, save_temp=False)) # no need to save dataframe --> returns the dataframe itsels --- temp_dir is also not necessary here, but it's a required input by the function
+
+
+###### CONTINUE --- get stats by x/y or path/row from list of df
+## the output should be a df with non suspicious tiles filtered out (replaced with nan), otherwise same of _process_product_one_time_range
+        
 
 
 
