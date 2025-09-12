@@ -53,7 +53,7 @@ import tempfile
 from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
-from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
+from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_auto_thresholds
 from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 
 
@@ -180,10 +180,10 @@ def process_product(
     with tempfile.TemporaryDirectory() as temp_dir:
 
         if auto_thresholds:
-            time_ranges = _generate_time_ranges(product)
+            all_time_ranges = _generate_time_ranges(product)
             with Pool(processes=n_processes) as pool:
                 pool.starmap(
-                    ADD_FUNCTION, [(product, time_range, temp_dir) for time_range in time_ranges]  ##############################################################
+                    _process_product_one_time_range_auto_thresholds, [(product, time_range, all_time_ranges, temp_dir) for time_range in time_ranges] 
                 )
 
         else:   

@@ -144,7 +144,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
         temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
         df.to_csv(temp_output, index=False)
         log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
-        return temp_output # this is needed for processing time step with Argo
+        return temp_output # this is needed for then merging into one df of all time steps of interest
 
     else: # this is needed for _process_product_one_time_range_auto_thresholds
         return df
@@ -171,13 +171,46 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
 
     list_df = []
     for step in previous_ranges:
-        list_df.append(_process_product_one_time_range(product, time_range, temp_dir, save_temp=False)) # no need to save dataframe --> returns the dataframe itsels --- temp_dir is also not necessary here, but it's a required input by the function
+        list_df.append(_process_product_one_time_range(product, time_range, temp_dir, save_temp=False)) # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
 
+    # function to compute MAD, median absolute deviation to measure variability of no-data count
+    def mad(series):
+        med = np.median(series)
+        return np.median(np.abs(series - med))
 
-###### CONTINUE --- get stats by x/y or path/row from list of df
-## the output should be a df with non suspicious tiles filtered out (replaced with nan), otherwise same of _process_product_one_time_range
-        
+    # join all df from previous time steps
+    df_all_prev = pd.concat(list_df, ignore_index=True)
 
+    if "x" in df_all_prev.columns and "y" in df_all_prev.columns:
+        group_cols = ["x", "y", "variable"]
+    elif "path" in df_all_prev.columns and "row" in df_all_prev.columns:
+        group_cols = ["path", "row", "variable"]
+
+    # compute median and MAD per tile and variable
+    stats = df_all_prev.groupby(group_cols)["missing_ratio"].agg(
+        median_missing_ratio="median",
+        mad_missing_ratio=mad
+    ).reset_index()
+    
+    stats["threshold"] = stats["median_missing_ratio"] + 3 * stats["mad_missing_ratio"]
+    
+    df_current = _process_product_one_time_range(product, time_range, temp_dir, save_temp=False)
+    
+    df_merged = pd.merge(df_current, stats[group_cols + ["threshold"]], on=group_cols, how="left")
+    
+    mask_suspicious = df_merged["missing_ratio"] > df_merged["threshold"]
+
+    cols_to_mask = ["nan_count", "nodata_count", "total_missing", "missing_ratio"]
+    df_merged.loc[mask_suspicious, cols_to_mask] = pd.NA
+
+    log.info(f"{run_id}: Filtered {mask_suspicious.sum()} suspicious tiles out of {len(df_merged)}")
+
+    # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
+    ##### TO-DO: move this saving part to separate fucntion in io.py and call the same function both in _process_product_one_time_range and _process_product_one_time_range_auto_thresholds #####
+    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+    df.to_csv(temp_output, index=False)
+    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
+    return temp_output
 
 
 def _merge_all_times_outputs(product, temp_dir, output_dir):
