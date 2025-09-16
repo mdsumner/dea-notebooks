@@ -67,7 +67,7 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 @click.option(
     "--n_processes",
     type=int,
-    required=True,
+    required=False,
     default=10,
     help="Number of parallel processes within a node"
 )
@@ -80,8 +80,8 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 @click.option(
     "--vmax_nodata_ratio",
     type=float,
-    default=0.4,
     required=False,
+    default=0.4,
     help="Max threshold of missing data ratio used for output figures."
     "Lower thresholds highlight smaller missing data ratios"
 )
