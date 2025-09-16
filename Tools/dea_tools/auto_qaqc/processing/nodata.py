@@ -138,7 +138,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
     elif "path" in df.columns and "row" in df.columns:
         df = df.sort_values(["path", "row"])
 
-    if save_temp = True: # 
+    if save_temp == True: # 
         # intermediary files (each individual time step) will be saved in temporary folder
         temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
         df.to_csv(temp_output, index=False)
