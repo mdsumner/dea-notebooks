@@ -19,6 +19,9 @@ Key Features:
   The figures show a mean of missing data across all bands of a product for each time step.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
+- Supports automatic thresholds for acceptable missing data ratios per tile.
+  Thresholds are computed dynamically as median + 3 × MAD (median absolute deviation) 
+  of missing ratios from previous five time steps to flag suspicious tiles.
 - Work for local output destinations.
 
 Output Structure:
@@ -147,7 +150,7 @@ def process_product(
         or just return raw counts.  
         If True, thresholds are computed as median + 3 × MAD (median absolute deviation)  
         of missing ratios from the previous five time steps (or all previous if fewer than five).  
-        Tiles with missing ratios *below or equal* to the threshold are considered normal and will be masked (set to NA),  
+        Tiles with missing ratios below or equal to the threshold are considered normal and will be masked (set to NA),  
         so only suspicious (potentially problematic) tiles remain in the output.
 
     exclude_band : str, optional

@@ -18,6 +18,9 @@ Key Features:
   The figures show a mean of missing data across all bands of a product for each time step.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
+- Supports automatic thresholds for acceptable missing data ratios per tile.
+  Thresholds are computed dynamically as median + 3 × MAD (median absolute deviation) 
+  of missing ratios from previous five time steps to flag suspicious tiles.
 - Work for local output destinations.
 
 Output Structure:
@@ -44,8 +47,11 @@ here: https://gis.stackexchange.com/questions/tagged/open-data-cube).
 If you would like to report an issue with this script, you can file one on
 GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 
-Last modified: August 2025
+Last modified: September 2025
 """
+
+
+################ TO-DO : add flag functionality when tested and working
 
 import click
 import tempfile

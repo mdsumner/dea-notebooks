@@ -22,7 +22,7 @@ logging.basicConfig(
 )
 
 
-def _process_product_one_time_range(product, time_range, temp_dir, save_temp=True):
+def _process_product_one_time_range(product, time_range, temp_dir, save_temp=True, doing_previous_steps=False):
     """
     Processes a single product over a specified time range.
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
@@ -125,6 +125,8 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
                         df = pd.concat([df, new_row_df], ignore_index=True)
 
                     log.info(f"{product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
+                    if doing_previous_steps:
+                        log.info(f"The above refers to a previous year, for computing threshold")
 
                 break
 
@@ -170,7 +172,7 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
 
     list_df = []
     for step in previous_ranges:
-        list_df.append(_process_product_one_time_range(product, time_range, temp_dir, save_temp=False)) # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
+        list_df.append(_process_product_one_time_range(product, time_range, temp_dir, save_temp=False, doing_previous_steps=True)) # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
 
     # function to compute MAD, median absolute deviation to measure variability of no-data count
     def mad(series):
