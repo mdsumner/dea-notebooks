@@ -16,7 +16,6 @@ from utils.io import _is_s3,_nodata_output_paths,_write_output
 
 from config.constants import individual_times_folder_descriptor,all_times_folder_descriptor
 
-
 logging.basicConfig(
     level=logging.INFO,  
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
@@ -198,17 +197,17 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     
     df_merged = pd.merge(df_current, stats[group_cols + ["threshold"]], on=group_cols, how="left")
     
-    mask_suspicious = df_merged["missing_ratio"] > df_merged["threshold"]
+    mask_good = df_merged["missing_ratio"] <= df_merged["threshold"]
 
     cols_to_mask = ["nan_count", "nodata_count", "total_missing", "missing_ratio"]
-    df_merged.loc[mask_suspicious, cols_to_mask] = pd.NA
+    df_merged.loc[mask_good, cols_to_mask] = pd.NA
 
-    log.info(f"{run_id}: Filtered {mask_suspicious.sum()} suspicious tiles out of {len(df_merged)}")
+    log.info(f"{run_id}: Filtered {mask_good.sum()} normal tiles (set to NA) out of {len(df_merged)}")
 
     # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
     ##### TO-DO: move this saving part to separate fucntion in io.py and call the same function both in _process_product_one_time_range and _process_product_one_time_range_auto_thresholds #####
     temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
-    df.to_csv(temp_output, index=False)
+    df_merged.to_csv(temp_output, index=False)
     log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
     return temp_output
 

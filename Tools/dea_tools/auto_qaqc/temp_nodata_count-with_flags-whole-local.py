@@ -142,11 +142,13 @@ def process_product(
         Maximum threshold for missing data ratio in visualisations.
         Lower values highlight smaller missing data issues (e.g., 0.4).
 
-    auto_thresholds : bool
-        Whether to use automatic thresholds of acceptable no-data count per tile, 
-        or just return raw counts.
-        Automatic thresholds are defined by looking at the previous five time steps
-        (or all previous time steps if fewer than five), ##################################### TO-DO add method ############################################
+    auto_thresholds : bool  
+        Whether to use automatic thresholds of acceptable no-data count per tile,  
+        or just return raw counts.  
+        If True, thresholds are computed as median + 3 × MAD (median absolute deviation)  
+        of missing ratios from the previous five time steps (or all previous if fewer than five).  
+        Tiles with missing ratios *below or equal* to the threshold are considered normal and will be masked (set to NA),  
+        so only suspicious (potentially problematic) tiles remain in the output.
 
     exclude_band : str, optional
         Name of a band to exclude from average missing data plots (e.g., 'qa' or 'count').
