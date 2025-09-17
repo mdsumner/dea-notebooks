@@ -208,6 +208,7 @@ def process_product(
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
+            auto_thresholds=auto_thresholds,
         )
 
 
