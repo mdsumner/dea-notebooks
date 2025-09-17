@@ -1,4 +1,5 @@
-# nodata_count_whole_local.py
+# temp_nodata_count-with_flags-whole-local.py
+## THIS IS TEMPORARY FOR TESTING. THEN IT WILL INCLUDED IN nodata_count-whole-local.py AND ALLOW USING FLAGS OR NOT WITH AN INPUT ARG
 """
 Tools for assessing missing data (NaNs and NoData values) in DEA datasets
 over specified time ranges using local parallel processing.
@@ -18,6 +19,9 @@ Key Features:
   The figures show a mean of missing data across all bands of a product for each time step.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
+- Supports automatic thresholds for acceptable missing data ratios per tile.
+  Thresholds are computed dynamically as median + 3 × MAD (median absolute deviation) 
+  of missing ratios from previous five time steps to flag suspicious tiles.
 - Work for local output destinations.
 
 Output Structure:
@@ -44,7 +48,7 @@ here: https://gis.stackexchange.com/questions/tagged/open-data-cube).
 If you would like to report an issue with this script, you can file one on
 GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 
-Last modified: September 2025
+Last modified: August 2025
 """
 
 import click
@@ -52,7 +56,7 @@ import tempfile
 from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
-from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
+from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_auto_thresholds
 from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 
 
@@ -66,7 +70,7 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 @click.option(
     "--n_processes",
     type=int,
-    required=True,
+    required=False,
     default=10,
     help="Number of parallel processes within a node"
 )
@@ -79,8 +83,8 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 @click.option(
     "--vmax_nodata_ratio",
     type=float,
-    default=0.4,
     required=False,
+    default=0.4,
     help="Max threshold of missing data ratio used for output figures."
     "Lower thresholds highlight smaller missing data ratios"
 )
@@ -96,18 +100,28 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
     type=str,
     required=False,
     help="Optional semicolon-separated list of time ranges in the format "
-         "'YYYY-MM-DD,YYYY-MM-DD;YYYY-MM-DD,YYYY-MM-DD'. "
-         "Example: '2010-01-01,2010-12-31;2011-01-01,2011-12-31'. "
-         "If not provided, default product time ranges will be used."
+    "'YYYY-MM-DD,YYYY-MM-DD;YYYY-MM-DD,YYYY-MM-DD'. "
+    "Example: '2010-01-01,2010-12-31;2011-01-01,2011-12-31'. "
+    "If not provided, default product time ranges will be used."
 )
+@click.option(
+    "--auto_thresholds/--no_thresholds",
+    is_flag=True,
+    default=False,
+    help="Whether to use automatic thresholds of acceptable "
+         "no-data count per tile, or just return raw counts. "
+         "Defaults to no thresholds."
+)
+
 
 def process_product(
     product,
     n_processes,
     output_dir,
     vmax_nodata_ratio,
+    auto_thresholds,
     exclude_band=None,
-    time_ranges=None
+    time_ranges=None,
 ):
     """
     Run a full missing data QA/QC workflow for a given DEA product.
@@ -132,6 +146,14 @@ def process_product(
     vmax_nodata_ratio : float
         Maximum threshold for missing data ratio in visualisations.
         Lower values highlight smaller missing data issues (e.g., 0.4).
+
+    auto_thresholds : bool  
+        Whether to use automatic thresholds of acceptable no-data count per tile,  
+        or just return raw counts.  
+        If True, thresholds are computed as median + 3 × MAD (median absolute deviation)  
+        of missing ratios from the previous five time steps (or all previous if fewer than five).  
+        Tiles with missing ratios below or equal to the threshold are considered normal and will be masked (set to NA),  
+        so only suspicious (potentially problematic) tiles remain in the output.
 
     exclude_band : str, optional
         Name of a band to exclude from average missing data plots (e.g., 'qa' or 'count').
@@ -164,10 +186,18 @@ def process_product(
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
-        with Pool(processes=n_processes) as pool:
-            pool.starmap(
-                _process_product_one_time_range, [(product, time_range, temp_dir) for time_range in time_ranges]
-            )
+        if auto_thresholds:
+            all_time_ranges = _generate_time_ranges(product)
+            with Pool(processes=n_processes) as pool:
+                pool.starmap(
+                    _process_product_one_time_range_auto_thresholds, [(product, time_range, all_time_ranges, temp_dir) for time_range in time_ranges] 
+                )
+
+        else:   
+            with Pool(processes=n_processes) as pool:
+                pool.starmap(
+                    _process_product_one_time_range, [(product, time_range, temp_dir) for time_range in time_ranges]  
+                )
 
         no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir) # this also saves the file as CSV
 
@@ -179,7 +209,7 @@ def process_product(
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
         )
-    
+
 
 if __name__ == "__main__":
 

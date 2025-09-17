@@ -23,7 +23,7 @@ logging.basicConfig(
 )
 
 
-def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
+def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_thresholds=False):
     """
     Generates a grid plot of missing data ratios across tiles.
     """
@@ -57,6 +57,19 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
 
     # overlay gray where values == 0
     ax.imshow(overlay, cmap=gray_cmap, interpolation='none', aspect='auto')
+
+    # if included automatic thresholds, there will be lots of empty white cells, so
+    # dots are added to still be able to see the shape of the continent
+    if auto_thresholds:
+        df_outliers = df[df["missing_ratio"] > df["threshold"]] 
+        for _, row in df_outliers.iterrows():
+            x = row[x_col]
+            y = row[y_col]
+            # Find column and row indices in the pivot table
+            if x in pivot.columns and y in pivot.index:
+                x_idx = pivot.columns.get_loc(x)
+                y_idx = pivot.index.get_loc(y)
+                ax.scatter(x_idx, y_idx, color='#00aa00', s=20, marker='o') # flatten to convert to 1D
 
     ax.set_xlabel(x_col)
     ax.set_ylabel(y_col)
@@ -94,6 +107,7 @@ def _plot_and_save_per_product_variable_time(
     id_col='dataset_id',
     missing_col='total_missing',
     variable_col='variable',
+    auto_thresholds=False,
 ):
     """
     create and save plots for each product-time range combination
@@ -144,7 +158,7 @@ def _plot_and_save_per_product_variable_time(
 
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}"
         log.info(f"Plotting mean missing ratio: {title}")
-        fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title)
+        fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title, auto_thresholds=auto_thresholds)
 
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
         temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
@@ -162,7 +176,7 @@ def _plot_and_save_per_product_variable_time(
         if not exclude_rows.empty and not (exclude_rows[value_col] == 0).all():
             title = f"{product}\nindiviudally analysed band: {exclude_band}\n{t_start} to {t_end}"
             log.info(f"plotting quality band with missing data: {title}")
-            fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title)
+            fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title, auto_thresholds=auto_thresholds)
             safe_filename = f"{product}_{exclude_band}_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
             temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
             fig.savefig(temp_filepath)  # in temporary directory

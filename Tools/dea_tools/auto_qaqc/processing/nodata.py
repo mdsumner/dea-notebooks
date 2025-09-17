@@ -156,7 +156,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
 def _process_product_one_time_range_auto_thresholds(product, time_range, all_ranges_list, temp_dir):
     """
     Processes a single product over a specified time range. Include filtering using thresholds of
-    previous five years, or all previous years if fewer than five.
+    previous five years, or all previous years if fewer than five. Outlier if z-score |z| > 3
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log
@@ -175,11 +175,6 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     for step in previous_ranges:
         list_df.append(_process_product_one_time_range(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
 
-    # function to compute MAD, median absolute deviation to measure variability of no-data count
-    def mad(series):
-        med = np.median(series)
-        return np.median(np.abs(series - med))
-
     # join all df from previous time steps
     df_all_prev = pd.concat(list_df, ignore_index=True)
 
@@ -187,6 +182,11 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
         group_cols = ["x", "y", "variable"]
     elif "path" in df_all_prev.columns and "row" in df_all_prev.columns:
         group_cols = ["path", "row", "variable"]
+
+    # function to compute MAD, median absolute deviation to measure variability of no-data count
+    def mad(series):
+        med = np.median(series)
+        return np.median(np.abs(series - med))
 
     # compute median and MAD per tile and variable
     stats = df_all_prev.groupby(group_cols)["missing_ratio"].agg(
