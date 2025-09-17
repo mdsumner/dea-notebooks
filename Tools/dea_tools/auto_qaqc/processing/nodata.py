@@ -123,10 +123,11 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
                         new_row_df = pd.DataFrame([{col: new_row.get(col, pd.NA) for col in df.columns}])
 
                         df = pd.concat([df, new_row_df], ignore_index=True)
-
-                    log.info(f"{product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
+                    
                     if doing_previous_steps:
-                        log.info(f"The above refers to a previous year, for computing threshold")
+                        log.info(f"Processing previous year, for computing threshold --> {product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
+                    else:
+                        log.info(f"{product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
 
                 break
 
@@ -172,7 +173,7 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
 
     list_df = []
     for step in previous_ranges:
-        list_df.append(_process_product_one_time_range(product, time_range, temp_dir, save_temp=False, doing_previous_steps=True)) # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
+        list_df.append(_process_product_one_time_range(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
 
     # function to compute MAD, median absolute deviation to measure variability of no-data count
     def mad(series):
