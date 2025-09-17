@@ -4,7 +4,7 @@ First step for assessing missing data (NaNs and NoData values) in DEA datasets
 over a specified time range.
 
 This script is designed for distributed execution (e.g., one pod per time range in Argo Workflows).
-It computes missing data statistics for a single product and time range, and it is meant to saves results 
+It computes missing data statistics for a single product and time range, and it is meant to save results 
 to a shared output directory.
 Supports automatic thresholds for acceptable missing data ratios per tile. Thresholds are computed 
 dynamically as median + 3 × MAD (median absolute deviation).

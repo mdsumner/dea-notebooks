@@ -208,10 +208,13 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     log.info(f"{run_id}: Filtered {mask_good.sum()} normal tiles (set to NA) out of {len(df_merged)}")
 
     # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
-    ##### TO-DO: move this saving part to separate fucntion in io.py and call the same function both in _process_product_one_time_range and _process_product_one_time_range_auto_thresholds #####
+    time_start = time_range[0]  # e.g. '1987-01-01'
+    time_end = time_range[1]  # e.g. '1987-12-31'
+
     temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
     df_merged.to_csv(temp_output, index=False)
     log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
+    
     return temp_output
 
 
