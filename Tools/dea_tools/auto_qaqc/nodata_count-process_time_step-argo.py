@@ -4,7 +4,7 @@ First step for assessing missing data (NaNs and NoData values) in DEA datasets
 over a specified time range.
 
 This script is designed for distributed execution (e.g., one pod per time range in Argo Workflows).
-It computes missing data statistics for a single product and time range, and it is mean to saves results 
+It computes missing data statistics for a single product and time range, and it is meant to saves results 
 to a shared output directory.
 
 License: The code in this module is licensed under the Apache License,
