@@ -60,10 +60,12 @@ from utils.general import _generate_time_ranges
 @click.option(
     "--auto_thresholds/--no_thresholds",
     is_flag=True,
-    required=True,
+    default=False,
     help="Whether to use automatic thresholds of acceptable "
-    "no-data count per tile, or just return raw counts."
+         "no-data count per tile, or just return raw counts. "
+         "Defaults to no thresholds."
 )
+
 
 def process_single_time_step(
     product, 
