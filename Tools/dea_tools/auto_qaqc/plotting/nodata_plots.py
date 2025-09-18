@@ -61,10 +61,6 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
     # if included automatic thresholds, there will be lots of empty white cells, so
     # dots are added to still be able to see the shape of the continent
     if auto_thresholds:
-        # detect outliers using z_score
-        if "z_score" not in df.columns:
-            raise ValueError("DataFrame must include 'z_score' column when auto_thresholds=True.")
-
         df_outliers = df[df["z_score"].abs() > z_score_threshold]  
 
         for _, row in df_outliers.iterrows():
@@ -160,7 +156,11 @@ def _plot_and_save_per_product_variable_time(
             raise ValueError("could not determine tile columns (expected x/y or path/row)")
 
         # calculate mean missing across bands
-        mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean()
+        if auto_thresholds:
+            # keep z_score during mean aggregation
+            mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score']].mean()
+        else:
+            mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean()
 
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}"
         log.info(f"Plotting mean missing ratio: {title}")
