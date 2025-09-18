@@ -3,6 +3,7 @@ Maths and statistics utility functions for auto QA/QC module
 """
 
 import pandas as pd
+from config.constants import const_mad, const_meanad
 
 # function to compute median and MAD (median absolute deviation) per group for modified z-score calculation
 # MAD: https://www.sciencedirect.com/topics/mathematics/median-absolute-deviation
