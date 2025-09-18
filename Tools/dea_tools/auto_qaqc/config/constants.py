@@ -11,6 +11,8 @@ all_times_folder_descriptor = 'no_data_count_all_times'
 const_mad = 1.486
 const_meanad = 1.253314
 
+z_score_threshold = 3
+
 # Landsat row/path tuples of scenes with only ocean in them
 rowpath_all_ocean = [
     (67,123),(67,122),(68,128),(68,97),(69,111),(70,112),(70,111),

@@ -14,7 +14,7 @@ import logging
 from utils.io import _is_s3, _nodata_output_paths, _write_output
 from processing.nodata import _nodata_same_for_all_bands
 
-from config.constants import all_times_folder_descriptor
+from config.constants import all_times_folder_descriptor, z_score_threshold
 
 
 logging.basicConfig(
@@ -61,7 +61,12 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
     # if included automatic thresholds, there will be lots of empty white cells, so
     # dots are added to still be able to see the shape of the continent
     if auto_thresholds:
-        df_outliers = df[df["missing_ratio"] > df["threshold"]] 
+        # detect outliers using z_score
+        if "z_score" not in df.columns:
+            raise ValueError("DataFrame must include 'z_score' column when auto_thresholds=True.")
+
+        df_outliers = df[df["z_score"].abs() > z_score_threshold]  
+
         for _, row in df_outliers.iterrows():
             x = row[x_col]
             y = row[y_col]
@@ -69,7 +74,8 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
             if x in pivot.columns and y in pivot.index:
                 x_idx = pivot.columns.get_loc(x)
                 y_idx = pivot.index.get_loc(y)
-                ax.scatter(x_idx, y_idx, color='#00aa00', s=20, marker='o') # flatten to convert to 1D
+                ax.scatter(x_idx, y_idx, color='#00aa00', s=20, marker='o')  # flatten to convert to 1D
+
 
     ax.set_xlabel(x_col)
     ax.set_ylabel(y_col)

@@ -26,6 +26,7 @@ from config.constants import (
     all_times_folder_descriptor,
     const_mad,
     const_meanad,
+    z_score_threshold,
 )
 
 logging.basicConfig(
@@ -210,8 +211,8 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
         axis=1 # apply functions to rows
     )
 
-    # detect good values (|z| <= 3)
-    mask_good = df_merged["z_score"].abs() <= 3
+    # detect good values (|z| <= z_score_threshold)
+    mask_good = df_merged["z_score"].abs() <= z_score_threshold
 
     cols_to_mask = ["nan_count", "nodata_count", "total_missing", "missing_ratio"]
     df_merged.loc[mask_good, cols_to_mask] = pd.NA
