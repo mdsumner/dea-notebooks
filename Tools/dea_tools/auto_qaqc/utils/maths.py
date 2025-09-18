@@ -12,18 +12,18 @@ def _compute_median_mad(group):
     return pd.Series({"median_missing_ratio": median, "mad_missing_ratio": mad})
 
 
-def _modified_z_score(row): # to compare current year value to previous years values
-    x = row["missing_ratio"] # this is current year value
-    median = row["median_missing_ratio"] # this is from past years values
-    mad = row["mad_missing_ratio"] # this is from past years values
+def _modified_z_score(df_current_row, df_all_prev, group_cols): # to compare current year value to previous years values
+    x = df_current_row["missing_ratio"] # this is current year value
+    median = df_current_row["median_missing_ratio"] # this is from past years values
+    mad = df_current_row["mad_missing_ratio"] # this is from past years values
     if pd.isna(x) or pd.isna(median) or pd.isna(mad):
         return pd.NA
     if mad == 0:
         # if MAD is zero, fallback to mean absolute deviation (computed using median as measure of central tendency)
         mean_ad = (df_all_prev.loc[
-            (df_all_prev[group_cols[0]] == row[group_cols[0]]) &
-            (df_all_prev[group_cols[1]] == row[group_cols[1]]) &
-            (df_all_prev[group_cols[2]] == row[group_cols[2]]),
+            (df_all_prev[group_cols[0]] == df_current_row[group_cols[0]]) &
+            (df_all_prev[group_cols[1]] == df_current_row[group_cols[1]]) &
+            (df_all_prev[group_cols[2]] == df_current_row[group_cols[2]]),
             "missing_ratio"
         ].subtract(median).abs().mean())
         if mean_ad == 0 or pd.isna(mean_ad):

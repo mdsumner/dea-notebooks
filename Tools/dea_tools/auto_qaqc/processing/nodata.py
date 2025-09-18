@@ -43,7 +43,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
     log = logging.getLogger(__name__)
     input_params = locals()
     run_id = f"[{product}] [{time_range}]"
-    log.info(f"{run_id}: Using parameters {input_params}\n\n")
+    log.info(f"\n{run_id}: Using parameters {input_params}\n\n")
 
     # individual instance every process to avoid issues accessing data
     dc = datacube.Datacube(
@@ -205,7 +205,10 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     # merge previous stats (median, MAD) into current df to calculate modified z-score
     df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
 
-    df_merged["z_score"] = df_merged.apply(_modified_z_score, axis=1)
+    df_merged["z_score"] = df_merged.apply(
+        lambda row: _modified_z_score(row, df_all_prev, group_cols),
+        axis=1 # apply functions to rows
+    )
 
     # detect good values (|z| <= 3)
     mask_good = df_merged["z_score"].abs() <= 3
