@@ -19,9 +19,12 @@ Key Features:
   The figures show a mean of missing data across all bands of a product for each time step.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
-- Supports automatic thresholds for acceptable missing data ratios per tile.
-  Thresholds are computed dynamically as median + 3 × MAD (median absolute deviation) 
-  of missing ratios from previous five time steps to flag suspicious tiles.
+- Supports automatic detection of problematic tiles using thresholds based on
+  the modified z-score method:
+  *Compares current missing ratio (x) to previous years (median, MAD) using: (x - median) / (1.486 × MAD)
+  *If MAD is zero, a fallback to mean absolute deviation is used
+  *Tiles with |z| above a threshold (from config.constants) are flagged as outliers
+  *Normal tiles (|z| ≤ threshold) are masked (set to NA) in the output figure
 - Work for local output destinations.
 
 Output Structure:
@@ -150,10 +153,17 @@ def process_product(
     auto_thresholds : bool  
         Whether to use automatic thresholds of acceptable no-data count per tile,  
         or just return raw counts.  
-        If True, thresholds are computed as median + 3 × MAD (median absolute deviation)  
-        of missing ratios from the previous five time steps (or all previous if fewer than five).  
-        Tiles with missing ratios below or equal to the threshold are considered normal and will be masked (set to NA),  
-        so only suspicious (potentially problematic) tiles remain in the output.
+        If True, thresholds are computed using the modified z-score method:
+        - The modified z-score compares the current missing ratio to previous years  
+          using the formula: (x - median) / (1.486 × MAD),  
+          where MAD is the median absolute deviation of previous years' no-data pixels ratios,
+          median is also of previous years' no-data pixels ratios,
+          x is the no-data pixels ratio of the year of interest ("present" year)
+        - If MAD is zero, a fallback to mean absolute deviation is used.  
+        - This method is more robust to outliers than using the mean and standard deviation.  
+        - A tile is flagged as an outlier if |z-score| is too high (according to constant in config.constants).  
+        - Tiles with normal no-data ratio will be set to NA in the output figure,  
+          so only potentially problematic tiles remain visible.
 
     exclude_band : str, optional
         Name of a band to exclude from average missing data plots (e.g., 'qa' or 'count').
