@@ -11,10 +11,22 @@ from datetime import datetime
 import datacube
 import fsspec
 
-from utils.general import _extract_spatial_index,_extract_central_month_year,_check_for_duplicate_filenames,_check_missing_years_from_central_dates,_five_previous_time_ranges
+from utils.general import (
+    _extract_spatial_index,
+    _extract_central_month_year,
+    _check_for_duplicate_filenames,
+    _check_missing_years_from_central_dates,
+    _five_previous_time_ranges,
+)
+from utils.maths import _compute_median_mad, _modified_z_score
 from utils.io import _is_s3,_nodata_output_paths,_write_output
 
-from config.constants import individual_times_folder_descriptor,all_times_folder_descriptor
+from config.constants import (
+    individual_times_folder_descriptor,
+    all_times_folder_descriptor,
+    const_mad,
+    const_meanad,
+)
 
 logging.basicConfig(
     level=logging.INFO,  
@@ -31,7 +43,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
     log = logging.getLogger(__name__)
     input_params = locals()
     run_id = f"[{product}] [{time_range}]"
-    log.info(f"{run_id}: Using parameters {input_params}")
+    log.info(f"{run_id}: Using parameters {input_params}\n\n")
 
     # individual instance every process to avoid issues accessing data
     dc = datacube.Datacube(
@@ -145,7 +157,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
         # intermediary files (each individual time step) will be saved in temporary folder
         temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
         df.to_csv(temp_output, index=False)
-        log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
+        log.info(f"\n\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
         return temp_output # this is needed for then merging into one df of all time steps of interest
 
     else: # this is needed for _process_product_one_time_range_auto_thresholds
@@ -155,25 +167,27 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
 
 def _process_product_one_time_range_auto_thresholds(product, time_range, all_ranges_list, temp_dir):
     """
-    Processes a single product over a specified time range. Include filtering using thresholds of
-    previous five years, or all previous years if fewer than five. Outlier if z-score |z| > 3
-    Saves a CSV file with missing data statistics for each dataset and band in the time range.
+    Processes a single product over a specified time range. Includes filtering using thresholds based on 
+    the modified z-score calculated from previous five years, or all previous years if fewer than five. 
+    Outliers are detected if modified z-score |z| > 3. Saves a CSV file with missing data statistics 
+    for each dataset and band in the time range.
     """
     # first log
     log = logging.getLogger(__name__)
     input_params = locals()
     run_id = f"[{product}] [{time_range}]"
-    log.info(f"{run_id}: Using parameters {input_params}")
+    log.info(f"{run_id}: Using parameters {input_params}\n\n")
 
     # get previous ranges
     previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
 
     # generate threshold
-    log.info(f"Generate threshold for [{run_id}], using {previous_ranges}")
+    log.info(f"Generate threshold for [{run_id}], using {previous_ranges}\n\n")
 
     list_df = []
     for step in previous_ranges:
-        list_df.append(_process_product_one_time_range(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
+        list_df.append(_process_product_one_time_range(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) 
+        # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
 
     # join all df from previous time steps
     df_all_prev = pd.concat(list_df, ignore_index=True)
@@ -183,29 +197,23 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     elif "path" in df_all_prev.columns and "row" in df_all_prev.columns:
         group_cols = ["path", "row", "variable"]
 
-    # function to compute MAD, median absolute deviation to measure variability of no-data count
-    def mad(series):
-        med = np.median(series)
-        return np.median(np.abs(series - med))
+    # compute median and mad per group to store thresholds
+    stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad).reset_index() # reset index to avoid nested index
 
-    # compute median and MAD per tile and variable
-    stats = df_all_prev.groupby(group_cols)["missing_ratio"].agg(
-        median_missing_ratio="median",
-        mad_missing_ratio=mad
-    ).reset_index()
-    
-    stats["threshold"] = stats["median_missing_ratio"] + 3 * stats["mad_missing_ratio"]
-    
     df_current = _process_product_one_time_range(product, time_range, temp_dir, save_temp=False)
-    
-    df_merged = pd.merge(df_current, stats[group_cols + ["threshold"]], on=group_cols, how="left")
-    
-    mask_good = df_merged["missing_ratio"] <= df_merged["threshold"]
+
+    # merge previous stats (median, MAD) into current df to calculate modified z-score
+    df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
+
+    df_merged["z_score"] = df_merged.apply(_modified_z_score, axis=1)
+
+    # detect good values (|z| <= 3)
+    mask_good = df_merged["z_score"].abs() <= 3
 
     cols_to_mask = ["nan_count", "nodata_count", "total_missing", "missing_ratio"]
     df_merged.loc[mask_good, cols_to_mask] = pd.NA
 
-    log.info(f"{run_id}: Filtered {mask_good.sum()} normal tiles (set to NA) out of {len(df_merged)}")
+    log.info(f"{run_id}: Filtered {mask_good.sum()} normal tiles (set to NA) out of {len(df_merged)}\n\n")
 
     # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
     time_start = time_range[0]  # e.g. '1987-01-01'
@@ -213,9 +221,10 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
 
     temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
     df_merged.to_csv(temp_output, index=False)
-    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}")
+    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
     
     return temp_output
+    
 
 
 def _merge_all_times_outputs(product, temp_dir, output_dir):
@@ -233,7 +242,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir):
 
     list_df = []
     for csv in all_csvs:
-        log.info(f'Merging outputs for {product}. Loading: {csv}')
+        log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
         list_df.append(pd.read_csv(csv))
 
     joined = pd.concat(list_df, axis=0).reset_index(drop=True)
@@ -249,7 +258,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir):
 
     _, output_file_path = _nodata_output_paths(product,all_times_folder_descriptor,output_dir)
 
-    log.info(f"Writing merged CSV to {output_file_path}")
+    log.info(f"Writing merged CSV to {output_file_path}\n\n")
     _write_output(temp_output,output_file_path)
 
     return joined
@@ -277,7 +286,7 @@ def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
     # Read and concatenate all CSVs
     list_df = []
     for csv in all_csvs:
-        log.info(f'Merging outputs for {product}. Loading: {csv}')
+        log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
         with fs.open(csv, "rt") as f:
             list_df.append(pd.read_csv(f))
 
@@ -296,7 +305,7 @@ def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
     # Determine final output folder and CSV path
     _, output_file_path = _nodata_output_paths(product, all_times_folder_descriptor, output_dir)
 
-    log.info(f"Writing merged CSV to {output_file_path}")
+    log.info(f"Writing merged CSV to {output_file_path}\n\n")
     _write_output(temp_output, output_file_path)
 
     return joined

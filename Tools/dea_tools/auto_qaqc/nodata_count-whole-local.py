@@ -1,5 +1,5 @@
-# temp_nodata_count-with_flags-whole-local.py
-## THIS IS TEMPORARY FOR TESTING. THEN IT WILL INCLUDED IN nodata_count-whole-local.py AND ALLOW USING FLAGS OR NOT WITH AN INPUT ARG
+# nodata_count-whole-local.py
+
 """
 Tools for assessing missing data (NaNs and NoData values) in DEA datasets
 over specified time ranges using local parallel processing.

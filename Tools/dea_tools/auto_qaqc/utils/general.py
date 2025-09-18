@@ -5,6 +5,7 @@ General utility functions for auto QA/QC module
 from datetime import datetime
 import warnings
 import datacube
+import logging
 
 
 def _extract_spatial_index(ds):
@@ -90,14 +91,25 @@ def _five_previous_time_ranges(all_ranges_list, target_time_range):
     Time ranges are tuples of (start_date, end_date) as ISO strings.
     """
 
+    log = logging.getLogger(__name__)  
+
     # if time ranges come from _generate_time_ranges() they should be already sorted, but just in case:
     sorted_ranges = sorted(all_ranges_list)
 
-    target_index = sorted_ranges.index(target_time_range)
+    try:
+        target_index = sorted_ranges.index(target_time_range)
+    except ValueError:
+        raise ValueError(f"Target time range {target_time_range} not found in the list of all ranges.")
 
     start_index = max(0, target_index - 5) # go back 5 time steps, if not enough then take all (i.e. start from 0)
     previous_ranges = sorted_ranges[start_index:target_index]
-    
+
+    # check number of previous years available
+    if len(previous_ranges) == 0:
+        raise ValueError(f"No previous time ranges found before {target_time_range}. Cannot compute statistics.")
+    elif len(previous_ranges) < 3:
+        log.warning(f"\n!!!\nOnly {len(previous_ranges)} previous time ranges found before {target_time_range}. Statistics might not be reliable with fewer than 3 years.\n!!!\n\n\n")
+
     return previous_ranges
 
 
@@ -122,4 +134,3 @@ def _select_scenes(list_products, start_date, end_date):
         all_prod_ds += product_ds
 
     return all_prod_ds
-
