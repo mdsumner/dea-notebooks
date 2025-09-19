@@ -1,3 +1,4 @@
+# constants.py
 
 """
 Shared constants for auto QA/QC module.
@@ -11,7 +12,7 @@ all_times_folder_descriptor = 'no_data_count_all_times'
 const_mad = 1.486
 const_meanad = 1.253314
 
-z_score_threshold = 3
+z_score_threshold = 10
 
 # Landsat row/path tuples of scenes with only ocean in them
 rowpath_all_ocean = [

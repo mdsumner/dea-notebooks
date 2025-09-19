@@ -23,8 +23,10 @@ Key Features:
   the modified z-score method:
   *Compares current missing ratio (x) to previous years (median, MAD) using: (x - median) / (1.486 × MAD)
   *If MAD is zero, a fallback to mean absolute deviation is used
-  *Tiles with |z| above a threshold (from config.constants) are flagged as outliers
-  *Normal tiles (|z| ≤ threshold) are masked (set to NA) in the output figure
+  *Tiles with a |z| value above a threshold (defined in config.constants) are flagged as outliers.
+   This indicates an unusual number of missing data points in either direction,
+   either significantly more or significantly fewer than expected.
+   Outlier tiles are marked in the output figure with a start symbol overlay.
 - Work for local output destinations.
 
 Output Structure:
@@ -51,7 +53,7 @@ here: https://gis.stackexchange.com/questions/tagged/open-data-cube).
 If you would like to report an issue with this script, you can file one on
 GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 
-Last modified: August 2025
+Last modified: September 2025
 """
 
 import click
@@ -159,11 +161,11 @@ def process_product(
           where MAD is the median absolute deviation of previous years' no-data pixels ratios,
           median is also of previous years' no-data pixels ratios,
           x is the no-data pixels ratio of the year of interest ("present" year)
-        - If MAD is zero, a fallback to mean absolute deviation is used.  
-        - This method is more robust to outliers than using the mean and standard deviation.  
-        - A tile is flagged as an outlier if |z-score| is too high (according to constant in config.constants).  
-        - Tiles with normal no-data ratio will be set to NA in the output figure,  
-          so only potentially problematic tiles remain visible.
+        - If MAD is zero, a fallback to mean absolute deviation is used.   
+        - A tile is flagged as an outlier if |z-score| is too high (according to constant in config.constants),
+          this means the flag indicate an unusual number of no-data in either direction 
+          (more missing data than usual or less)
+          Outlier tiles are marked in the output figure with a symbol overlay.
 
     exclude_band : str, optional
         Name of a band to exclude from average missing data plots (e.g., 'qa' or 'count').

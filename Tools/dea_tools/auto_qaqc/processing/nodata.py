@@ -1,3 +1,5 @@
+# nodata.py
+
 """
 Processing functions for missing data QA/QC
 """
@@ -170,8 +172,7 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     """
     Processes a single product over a specified time range. Includes filtering using thresholds based on 
     the modified z-score calculated from previous five years, or all previous years if fewer than five. 
-    Outliers are detected if modified z-score |z| > 3. Saves a CSV file with missing data statistics 
-    for each dataset and band in the time range.
+    Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log
     log = logging.getLogger(__name__)
@@ -210,14 +211,6 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
         lambda row: _modified_z_score(row, df_all_prev, group_cols),
         axis=1 # apply functions to rows
     )
-
-    # detect good values (|z| <= z_score_threshold)
-    mask_good = df_merged["z_score"].abs() <= z_score_threshold
-
-    cols_to_mask = ["nan_count", "nodata_count", "total_missing", "missing_ratio"]
-    df_merged.loc[mask_good, cols_to_mask] = pd.NA
-
-    log.info(f"{run_id}: Filtered {mask_good.sum()} normal tiles (set to NA) out of {len(df_merged)}\n\n")
 
     # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
     time_start = time_range[0]  # e.g. '1987-01-01'
@@ -354,7 +347,6 @@ def _nodata_same_for_all_bands(
             .astype('boolean').fillna(False).astype(bool)
         result_df['excluded_consistent'] = excluded_consistent.reindex(all_ids)\
             .astype('boolean').fillna(False).astype(bool)
-
     else:
         result_df = df.groupby(id_col)[missing_col].nunique().eq(1)
         result_df = result_df.to_frame('non_excluded_consistent')

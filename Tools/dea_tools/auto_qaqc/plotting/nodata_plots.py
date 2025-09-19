@@ -1,8 +1,8 @@
+# nodata_plots.py
 
 """
 Plotting utilities for visualising missing data in a tiles grid.
 """
-
 
 import os
 import pandas as pd
@@ -58,10 +58,10 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
     # overlay gray where values == 0
     ax.imshow(overlay, cmap=gray_cmap, interpolation='none', aspect='auto')
 
-    # if included automatic thresholds, there will be lots of empty white cells, so
-    # dots are added to still be able to see the shape of the continent
+    # if included automatic thresholds,dots are added to indicate outliers
     if auto_thresholds:
-        df_outliers = df[df["z_score"].abs() > z_score_threshold]  
+        outlier_condition = (df['z_score'].abs() > z_score_threshold) # absolute modified z-score is higher than the threshold
+        df_outliers = df[outlier_condition]  
 
         for _, row in df_outliers.iterrows():
             x = row[x_col]
@@ -70,7 +70,14 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
             if x in pivot.columns and y in pivot.index:
                 x_idx = pivot.columns.get_loc(x)
                 y_idx = pivot.index.get_loc(y)
-                ax.scatter(x_idx, y_idx, color='#00aa00', s=20, marker='o')  # flatten to convert to 1D
+                ax.scatter(
+                    x_idx, y_idx,
+                    color='#c0f9ff',      
+                    edgecolors='black', 
+                    s=10,
+                    marker='o',
+                    linewidth=0.5
+                )
 
 
     ax.set_xlabel(x_col)
@@ -153,7 +160,7 @@ def _plot_and_save_per_product_variable_time(
         elif {'path', 'row'}.issubset(group_df.columns):
             x_col, y_col = 'path', 'row'
         else:
-            raise ValueError("could not determine tile columns (expected x/y or path/row)")
+            raise ValueError('Could not determine tile columns (expected x/y or path/row)')
 
         # calculate mean missing across bands
         if auto_thresholds:
@@ -177,10 +184,9 @@ def _plot_and_save_per_product_variable_time(
             output_file_path = os.path.join(output_dir, "plots", f"{safe_filename}.png")
         _write_output(temp_filepath,output_file_path)
 
-
         # plot if special band (e.g. quality band) has any missing values
         if not exclude_rows.empty and not (exclude_rows[value_col] == 0).all():
-            title = f"{product}\nindiviudally analysed band: {exclude_band}\n{t_start} to {t_end}"
+            title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}"
             log.info(f"plotting quality band with missing data: {title}")
             fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title, auto_thresholds=auto_thresholds)
             safe_filename = f"{product}_{exclude_band}_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
