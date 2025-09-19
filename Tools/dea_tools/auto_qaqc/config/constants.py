@@ -14,6 +14,9 @@ const_meanad = 1.253314
 
 z_score_threshold = 10
 
+# URL to Landsat collection 3 expanded grid
+LS_C3_expanded_grid = 'https://data.dea.ga.gov.au/derivative/ga_summary_grid_c3_expanded.geojson'
+
 # Landsat row/path tuples of scenes with only ocean in them
 rowpath_all_ocean = [
     (67,123),(67,122),(68,128),(68,97),(69,111),(70,112),(70,111),

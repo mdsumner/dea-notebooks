@@ -7,6 +7,7 @@ Plotting utilities for visualising missing data in a tiles grid.
 import os
 import pandas as pd
 import numpy as np
+import geopandas as gpd
 import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
 import logging
@@ -14,7 +15,7 @@ import logging
 from utils.io import _is_s3, _nodata_output_paths, _write_output
 from processing.nodata import _nodata_same_for_all_bands
 
-from config.constants import all_times_folder_descriptor, z_score_threshold
+from config.constants import all_times_folder_descriptor, z_score_threshold, LS_C3_expanded_grid
 
 
 logging.basicConfig(
@@ -105,6 +106,37 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
 
 
 
+def _get_grid_and_add_results(df, value_col='missing_ratio', auto_thresholds=False):
+    """
+    Loads a grid from DEA GeoJSON and adds result values from a DataFrame.
+    If `auto_thresholds=True`, it also adds an 'outlier' attribute (1 or 0).
+    Returns a GeoDataFrame.
+    """
+    if {'x', 'y'}.issubset(df.columns):
+        x_col, y_col = 'x', 'y'
+        ix_col, iy_col = 'ix', 'iy'
+        path_to_grid = LS_C3_expanded_grid
+    elif {'path', 'row'}.issubset(df.columns):
+        x_col, y_col = 'path', 'row'
+        #ix_col, iy_col =
+        #path_to_grid = 
+    else:
+        raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
+
+    gdf = gpd.read_file(path_to_grid)
+
+    # merge grid with values on tile coordinates
+    merged = gdf.merge(df[[x_col, y_col, value_col] + (['outlier'] if auto_thresholds and 'outlier' in df.columns else [])], 
+                       left_on=[ix_col, iy_col], right_on=[x_col, y_col], how='left')
+
+    # fill NaNs with 0 in outlier column
+    if auto_thresholds and 'outlier' in merged.columns:
+        merged['outlier'] = merged['outlier'].fillna(0).astype(int)
+
+    return merged
+
+
+
 def _plot_and_save_per_product_variable_time(
     product,
     df,
@@ -161,20 +193,40 @@ def _plot_and_save_per_product_variable_time(
             x_col, y_col = 'path', 'row'
         else:
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
-
+        
         # calculate mean missing across bands
         if auto_thresholds:
             # keep z_score during mean aggregation
             mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score']].mean()
+            # outlier column --> 1==outlier, 0==not outlier
+            mean_df['outlier'] = (mean_df['z_score'].abs() > z_score_threshold).astype(int)
         else:
-            mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean()
+            mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean() 
 
+        # generat GeoJSON output
+        grid = _get_grid_and_add_results(mean_df, value_col=value_col, auto_thresholds=auto_thresholds)
+
+        # save GeoJSON output
+        safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
+        geojson_temp_path = os.path.join(temp_dir, f"{safe_filename}.geojson")
+        grid.to_file(geojson_temp_path, driver="GeoJSON")
+
+        if _is_s3(output_dir):
+            geojson_output_path = f"{output_dir}/plots/{safe_filename}.geojson"
+        else:
+            geojson_output_path = os.path.join(output_dir, "plots", f"{safe_filename}.geojson")
+        _write_output(geojson_temp_path, geojson_output_path)
+
+
+        # generate figure
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}"
         log.info(f"Plotting mean missing ratio: {title}")
         fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title, auto_thresholds=auto_thresholds)
 
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
         temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
+        
+        # save figure
         fig.savefig(temp_filepath) # in temporary directory
         plt.close(fig)
         # move file to final directory

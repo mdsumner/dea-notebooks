@@ -17,6 +17,7 @@ Key Features:
 - Saves final CSV output summarising a product missing data for every tile and time step.
 - Visualises missing data distributions using spatial grid plots, saved as .png files.
   The figures show a mean of missing data across all bands of a product for each time step.
+- Exports vector file represeting tile grid containing output of missing-data analysis.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
 - Supports automatic detection of problematic tiles using thresholds based on
@@ -118,7 +119,6 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
          "Defaults to no thresholds."
 )
 
-
 def process_product(
     product,
     n_processes,
@@ -213,7 +213,7 @@ def process_product(
 
         no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir) # this also saves the file as CSV
 
-        _plot_and_save_per_product_variable_time(
+        _plot_and_save_per_product_variable_time(  # this will also save a geojson file
             product,
             no_data_count_df,
             output_dir,
@@ -222,7 +222,7 @@ def process_product(
             exclude_band=exclude_band,
             auto_thresholds=auto_thresholds,
         )
-
+        
 
 if __name__ == "__main__":
 
