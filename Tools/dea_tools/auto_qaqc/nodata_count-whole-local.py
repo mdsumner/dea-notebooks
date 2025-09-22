@@ -21,11 +21,10 @@ Key Features:
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
 - Supports detection of problematic tiles using the modified z-score:
-  *Compares current missing ratio (x) to previous years (median, MAD) using: (x - median) / (1.486 × MAD)
-  *If MAD is zero, a fallback to mean absolute deviation is used
+  *Compares current missing ratio (x) to previous years (median, MAD) using: 0.6745*(x - median) / MAD
   *Tiles with a |z| value above a the provided threshold are flagged as outliers.
    This indicates an unusual ratio of missing data points in either direction,
-   either significantly more or significantly fewer than expected.
+   either considerably more or considerably fewer than expected.
    Outlier tiles are marked in the output figure with a start symbol overlay.
 - Work for local output destinations.
 
@@ -160,11 +159,10 @@ def process_product(
         If not provided, outlier won't be detected and only raw counts will be included in output files.
         If a threshold is provided, an outlier detection method based on modified z-score is applied:
         - The modified z-score compares the current missing ratio to previous years  
-          using the formula: (x - median) / (1.486 × MAD),  
+          using the formula: 0.6745*(x - median) / MAD,  
           where MAD is the median absolute deviation of previous years' no-data pixels ratios,
           median is also of previous years' no-data pixels ratios,
-          x is the no-data pixels ratio of the year of interest ("present" year)
-        - If MAD is zero, a fallback to mean absolute deviation is used.   
+          x is the no-data pixels ratio of the year of interest ("present" year) 
         - A tile is flagged as an outlier if |z-score| is too high (according to threshold provided),
           this means the flag indicates an unusual ratio of no-data in either direction 
           (more missing data than `usual` or less than `usual`)

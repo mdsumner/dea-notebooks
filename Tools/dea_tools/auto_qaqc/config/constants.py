@@ -8,9 +8,8 @@ Shared constants for auto QA/QC module.
 individual_times_folder_descriptor = 'no_data_count_one_time_range'
 all_times_folder_descriptor = 'no_data_count_all_times'
 
-# modified z-score as in https://www.ibm.com/docs/en/cognos-analytics/12.0.x?topic=terms-modified-z-score
-const_mad = 1.486
-const_meanad = 1.253314
+# for modified z-score
+const_mad = 0.6745
 
 # URL to Landsat collection 3 expanded grid
 LS_C3_expanded_grid = 'https://data.dea.ga.gov.au/derivative/ga_summary_grid_c3_expanded.geojson'
