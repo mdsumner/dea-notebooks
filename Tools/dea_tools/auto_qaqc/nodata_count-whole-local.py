@@ -25,7 +25,7 @@ Key Features:
   *Tiles with a |z| value above a the provided threshold are flagged as outliers.
    This indicates an unusual ratio of missing data points in either direction,
    either considerably more or considerably fewer than expected.
-   Outlier tiles are marked in the output figure with a start symbol overlay.
+   Outlier tiles are marked in the output figure with a dot symbol overlay.
 - Work for local output destinations.
 
 Output Structure:
