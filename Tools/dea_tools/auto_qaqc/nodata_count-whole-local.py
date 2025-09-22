@@ -87,7 +87,7 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 )
 @click.option(
     "--vmax_nodata_ratio",
-    type=click.INT,
+    type=click.FLOAT,
     required=False,
     default=0.4,
     help="Max threshold of missing data ratio used for output figures."
