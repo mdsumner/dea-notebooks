@@ -24,7 +24,7 @@ Key Features:
   *Compares current missing ratio (x) to previous years (median, MAD) using: (x - median) / (1.486 × MAD)
   *If MAD is zero, a fallback to mean absolute deviation is used
   *Tiles with a |z| value above a the provided threshold are flagged as outliers.
-   This indicates an unusual number of missing data points in either direction,
+   This indicates an unusual ratio of missing data points in either direction,
    either significantly more or significantly fewer than expected.
    Outlier tiles are marked in the output figure with a start symbol overlay.
 - Work for local output destinations.
@@ -114,7 +114,7 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
     type=click.INT,
     required=False,
     default=None,
-    help="Set the threshold of Z score for missing data pixels number "
+    help="Set the threshold of Z score for missing data pixels ratio "
     "to flag an outlier tile. The thereshold might be different for "
     "different products. If not provided, outlier won't be detected and "
     "only raw counts will be included in output files."
@@ -154,7 +154,7 @@ def process_product(
         Lower values highlight smaller missing data issues (e.g., 0.4).
 
     z_score_threshold : int
-        Set the threshold of Z score for missing data pixels number
+        Set the threshold of Z score for missing data pixels ratio
         to flag an outlier tile. The thereshold might be different for
         different products. 
         If not provided, outlier won't be detected and only raw counts will be included in output files.
@@ -166,7 +166,7 @@ def process_product(
           x is the no-data pixels ratio of the year of interest ("present" year)
         - If MAD is zero, a fallback to mean absolute deviation is used.   
         - A tile is flagged as an outlier if |z-score| is too high (according to threshold provided),
-          this means the flag indicates an unusual number of no-data in either direction 
+          this means the flag indicates an unusual ratio of no-data in either direction 
           (more missing data than `usual` or less than `usual`)
           Outlier tiles are marked in the output figure with a symbol overlay.
 
