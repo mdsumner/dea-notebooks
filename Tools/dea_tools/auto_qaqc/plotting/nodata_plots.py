@@ -209,6 +209,8 @@ def _plot_and_save_per_product_variable_time(
 
         # save GeoJSON output
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
+        log.info(f"Creating GeoJSON mean missing ratio: {safe_filename}")
+        
         geojson_temp_path = os.path.join(temp_dir, f"{safe_filename}.geojson")
         grid.to_file(geojson_temp_path, driver="GeoJSON")
 
