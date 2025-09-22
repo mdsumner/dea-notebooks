@@ -28,7 +28,6 @@ from config.constants import (
     all_times_folder_descriptor,
     const_mad,
     const_meanad,
-    z_score_threshold,
 )
 
 logging.basicConfig(
@@ -140,7 +139,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
                         df = pd.concat([df, new_row_df], ignore_index=True)
                     
                     if doing_previous_steps:
-                        log.info(f"Processing previous year, for computing threshold --> {product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
+                        log.info(f"Processing previous year, for finding outliers --> {product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
                     else:
                         log.info(f"{product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
 
@@ -163,14 +162,14 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
         log.info(f"\n\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
         return temp_output # this is needed for then merging into one df of all time steps of interest
 
-    else: # this is needed for _process_product_one_time_range_auto_thresholds
+    else: # this is needed for _process_product_one_time_range_thresholds
         return df
 
 
 
-def _process_product_one_time_range_auto_thresholds(product, time_range, all_ranges_list, temp_dir):
+def _process_product_one_time_range_thresholds(product, time_range, all_ranges_list, temp_dir):
     """
-    Processes a single product over a specified time range. Includes filtering using thresholds based on 
+    Processes a single product over a specified time range. Includes filtering using method based on 
     the modified z-score calculated from previous five years, or all previous years if fewer than five. 
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
@@ -183,8 +182,8 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     # get previous ranges
     previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
 
-    # generate threshold
-    log.info(f"Generate threshold for [{run_id}], using {previous_ranges}\n\n")
+    # calculate modified z score
+    log.info(f"Calculating modified Z score for [{run_id}], using {previous_ranges}\n\n")
 
     list_df = []
     for step in previous_ranges:
@@ -199,7 +198,7 @@ def _process_product_one_time_range_auto_thresholds(product, time_range, all_ran
     elif "path" in df_all_prev.columns and "row" in df_all_prev.columns:
         group_cols = ["path", "row", "variable"]
 
-    # compute median and mad per group to store thresholds
+    # compute median and mad per group
     stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad).reset_index() # reset index to avoid nested index
 
     df_current = _process_product_one_time_range(product, time_range, temp_dir, save_temp=False)

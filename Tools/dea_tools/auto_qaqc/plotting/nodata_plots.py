@@ -15,7 +15,7 @@ import logging
 from utils.io import _is_s3, _nodata_output_paths, _write_output
 from processing.nodata import _nodata_same_for_all_bands
 
-from config.constants import all_times_folder_descriptor, z_score_threshold, LS_C3_expanded_grid
+from config.constants import all_times_folder_descriptor, LS_C3_expanded_grid
 
 
 logging.basicConfig(
@@ -24,7 +24,7 @@ logging.basicConfig(
 )
 
 
-def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_thresholds=False):
+def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, z_score_threshold=None):
     """
     Generates a grid plot of missing data ratios across tiles.
     """
@@ -60,7 +60,7 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
     ax.imshow(overlay, cmap=gray_cmap, interpolation='none', aspect='auto')
 
     # if included automatic thresholds,dots are added to indicate outliers
-    if auto_thresholds:
+    if z_score_threshold:
         outlier_condition = (df['z_score'].abs() > z_score_threshold) # absolute modified z-score is higher than the threshold
         df_outliers = df[outlier_condition]  
 
@@ -106,10 +106,10 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, auto_t
 
 
 
-def _get_grid_and_add_results(df, value_col='missing_ratio', auto_thresholds=False):
+def _get_grid_and_add_results(df, value_col='missing_ratio', z_score_threshold=None):
     """
     Loads a grid from DEA GeoJSON and adds result values from a DataFrame.
-    If `auto_thresholds=True`, it also adds an 'outlier' attribute (1 or 0).
+    If z_score_threshold is provided, it also adds an 'outlier' attribute (1 or 0).
     Returns a GeoDataFrame.
     """
     if {'x', 'y'}.issubset(df.columns):
@@ -126,11 +126,11 @@ def _get_grid_and_add_results(df, value_col='missing_ratio', auto_thresholds=Fal
     gdf = gpd.read_file(path_to_grid)
 
     # merge grid with values on tile coordinates
-    merged = gdf.merge(df[[x_col, y_col, value_col] + (['outlier'] if auto_thresholds and 'outlier' in df.columns else [])], 
+    merged = gdf.merge(df[[x_col, y_col, value_col] + (['outlier'] if z_score_threshold and 'outlier' in df.columns else [])], 
                        left_on=[ix_col, iy_col], right_on=[x_col, y_col], how='left')
 
     # fill NaNs with 0 in outlier column
-    if auto_thresholds and 'outlier' in merged.columns:
+    if z_score_threshold and 'outlier' in merged.columns:
         merged['outlier'] = merged['outlier'].fillna(0).astype(int)
 
     return merged
@@ -148,14 +148,15 @@ def _plot_and_save_per_product_variable_time(
     id_col='dataset_id',
     missing_col='total_missing',
     variable_col='variable',
-    auto_thresholds=False,
+    z_score_threshold=None,
 ):
     """
     create and save plots for each product-time range combination
     average missing ratio across all non-quality bands
     still check for inconsistent nodata counts across bands and output warning csv if needed
     quality bands such as 'qa' for FCP and 'count' for geoMAD are excluded except if there are missing data,
-    as we don't expect any missing data in those bands
+    as we don't expect any missing data in those bands.
+    Outputs are .png figure and GeoJSON vector file.
     """
     log = logging.getLogger(__name__)
 
@@ -195,7 +196,7 @@ def _plot_and_save_per_product_variable_time(
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
         
         # calculate mean missing across bands
-        if auto_thresholds:
+        if z_score_threshold:
             # keep z_score during mean aggregation
             mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score']].mean()
             # outlier column --> 1==outlier, 0==not outlier
@@ -203,8 +204,8 @@ def _plot_and_save_per_product_variable_time(
         else:
             mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean() 
 
-        # generat GeoJSON output
-        grid = _get_grid_and_add_results(mean_df, value_col=value_col, auto_thresholds=auto_thresholds)
+        # generate GeoJSON output
+        grid = _get_grid_and_add_results(mean_df, value_col=value_col, z_score_threshold=z_score_threshold)
 
         # save GeoJSON output
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
@@ -221,7 +222,7 @@ def _plot_and_save_per_product_variable_time(
         # generate figure
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}"
         log.info(f"Plotting mean missing ratio: {title}")
-        fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title, auto_thresholds=auto_thresholds)
+        fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title, z_score_threshold=z_score_threshold)
 
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
         temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
@@ -240,7 +241,7 @@ def _plot_and_save_per_product_variable_time(
         if not exclude_rows.empty and not (exclude_rows[value_col] == 0).all():
             title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}"
             log.info(f"plotting quality band with missing data: {title}")
-            fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title, auto_thresholds=auto_thresholds)
+            fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title, z_score_threshold=z_score_threshold)
             safe_filename = f"{product}_{exclude_band}_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
             temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
             fig.savefig(temp_filepath)  # in temporary directory

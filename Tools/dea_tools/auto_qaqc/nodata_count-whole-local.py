@@ -20,11 +20,10 @@ Key Features:
 - Exports vector file represeting tile grid containing output of missing-data analysis.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
-- Supports automatic detection of problematic tiles using thresholds based on
-  the modified z-score method:
+- Supports detection of problematic tiles using the modified z-score:
   *Compares current missing ratio (x) to previous years (median, MAD) using: (x - median) / (1.486 × MAD)
   *If MAD is zero, a fallback to mean absolute deviation is used
-  *Tiles with a |z| value above a threshold (defined in config.constants) are flagged as outliers.
+  *Tiles with a |z| value above a the provided threshold are flagged as outliers.
    This indicates an unusual number of missing data points in either direction,
    either significantly more or significantly fewer than expected.
    Outlier tiles are marked in the output figure with a start symbol overlay.
@@ -62,48 +61,48 @@ import tempfile
 from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
-from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_auto_thresholds
+from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_thresholds
 from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 
 
 @click.command()
 @click.option(
     "--product",
-    type=str,
+    type=click.STRING,
     required=True,
     help="The name of the product for the no-data count (e.g., 'ga_ls_landcover_class_cyear_3')."
 )
 @click.option(
     "--n_processes",
-    type=int,
+    type=click.INT,
     required=False,
     default=10,
     help="Number of parallel processes within a node"
 )
 @click.option(
     "--output_dir",
-    type=str,
+    type=click.STRING,
     required=True,
     help="directory where to save output, a folder will be created"
 )
 @click.option(
     "--vmax_nodata_ratio",
-    type=float,
+    type=click.INT,
     required=False,
     default=0.4,
     help="Max threshold of missing data ratio used for output figures."
-    "Lower thresholds highlight smaller missing data ratios"
+    "Lower limits highlight smaller missing data ratios"
 )
 @click.option(
     "--exclude_band",
-    type=str,
+    type=click.STRING,
     required=False,
     help="Band where we do not expect any missing data."
     "Or band needed to be considered apart from the rest"
 )
 @click.option(
     "--time_ranges",
-    type=str,
+    type=click.STRING,
     required=False,
     help="Optional semicolon-separated list of time ranges in the format "
     "'YYYY-MM-DD,YYYY-MM-DD;YYYY-MM-DD,YYYY-MM-DD'. "
@@ -111,12 +110,14 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
     "If not provided, default product time ranges will be used."
 )
 @click.option(
-    "--auto_thresholds/--no_thresholds",
-    is_flag=True,
-    default=False,
-    help="Whether to use automatic thresholds of acceptable "
-         "no-data count per tile, or just return raw counts. "
-         "Defaults to no thresholds."
+    "--z_score_threshold",
+    type=click.INT,
+    required=False,
+    default=None,
+    help="Set the threshold of Z score for missing data pixels number "
+    "to flag an outlier tile. The thereshold might be different for "
+    "different products. If not provided, outlier won't be detected and "
+    "only raw counts will be included in output files."
 )
 
 def process_product(
@@ -124,7 +125,7 @@ def process_product(
     n_processes,
     output_dir,
     vmax_nodata_ratio,
-    auto_thresholds,
+    z_score_threshold=None,
     exclude_band=None,
     time_ranges=None,
 ):
@@ -152,19 +153,21 @@ def process_product(
         Maximum threshold for missing data ratio in visualisations.
         Lower values highlight smaller missing data issues (e.g., 0.4).
 
-    auto_thresholds : bool  
-        Whether to use automatic thresholds of acceptable no-data count per tile,  
-        or just return raw counts.  
-        If True, thresholds are computed using the modified z-score method:
+    z_score_threshold : int
+        Set the threshold of Z score for missing data pixels number
+        to flag an outlier tile. The thereshold might be different for
+        different products. 
+        If not provided, outlier won't be detected and only raw counts will be included in output files.
+        If a threshold is provided, an outlier detection method based on modified z-score is applied:
         - The modified z-score compares the current missing ratio to previous years  
           using the formula: (x - median) / (1.486 × MAD),  
           where MAD is the median absolute deviation of previous years' no-data pixels ratios,
           median is also of previous years' no-data pixels ratios,
           x is the no-data pixels ratio of the year of interest ("present" year)
         - If MAD is zero, a fallback to mean absolute deviation is used.   
-        - A tile is flagged as an outlier if |z-score| is too high (according to constant in config.constants),
-          this means the flag indicate an unusual number of no-data in either direction 
-          (more missing data than usual or less)
+        - A tile is flagged as an outlier if |z-score| is too high (according to threshold provided),
+          this means the flag indicates an unusual number of no-data in either direction 
+          (more missing data than `usual` or less than `usual`)
           Outlier tiles are marked in the output figure with a symbol overlay.
 
     exclude_band : str, optional
@@ -198,11 +201,11 @@ def process_product(
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
-        if auto_thresholds:
+        if z_score_threshold:
             all_time_ranges = _generate_time_ranges(product)
             with Pool(processes=n_processes) as pool:
                 pool.starmap(
-                    _process_product_one_time_range_auto_thresholds, [(product, time_range, all_time_ranges, temp_dir) for time_range in time_ranges] 
+                    _process_product_one_time_range_thresholds, [(product, time_range, all_time_ranges, temp_dir) for time_range in time_ranges] 
                 )
 
         else:   
@@ -220,7 +223,7 @@ def process_product(
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
-            auto_thresholds=auto_thresholds,
+            z_score_threshold=z_score_threshold,
         )
         
 

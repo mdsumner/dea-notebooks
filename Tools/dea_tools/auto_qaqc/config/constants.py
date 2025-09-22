@@ -12,8 +12,6 @@ all_times_folder_descriptor = 'no_data_count_all_times'
 const_mad = 1.486
 const_meanad = 1.253314
 
-z_score_threshold = 10
-
 # URL to Landsat collection 3 expanded grid
 LS_C3_expanded_grid = 'https://data.dea.ga.gov.au/derivative/ga_summary_grid_c3_expanded.geojson'
 
