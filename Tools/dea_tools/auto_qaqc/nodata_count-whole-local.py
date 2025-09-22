@@ -154,7 +154,7 @@ def process_product(
         Lower values highlight smaller missing data issues (e.g., 0.4).
 
     z_score_threshold : int
-        Set the threshold of Z score for missing data pixels ratio
+        Set the threshold of modified Z score for missing data pixels ratio
         to flag an outlier tile. The thereshold might be different for
         different products. 
         If not provided, outlier won't be detected and only raw counts will be included in output files.
