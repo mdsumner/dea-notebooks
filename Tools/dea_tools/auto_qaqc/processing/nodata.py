@@ -27,7 +27,6 @@ from config.constants import (
     individual_times_folder_descriptor,
     all_times_folder_descriptor,
     const_mad,
-    const_meanad,
 )
 
 logging.basicConfig(
