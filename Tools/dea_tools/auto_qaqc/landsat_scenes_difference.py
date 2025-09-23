@@ -62,7 +62,7 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
 @click.command()
 @click.option(
     "--reference_products",
-    type=str,
+    type=click.STRING,
     required=True,
     help="Comma-separated list of reference products. "
     "Commonly, ARD products (e.g., ga_ls8c_ard_3,ga_ls9c_ard_3). "
@@ -71,7 +71,7 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
 )
 @click.option(
     "--compared_products",
-    type=str,
+    type=click.STRING,
     required=True,
     help="Comma-separated list of products that are compared to reference once. "
     "Commonly, derived summary products (e.g., ga_ls_wo_3). "
@@ -80,34 +80,34 @@ from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
 )
 @click.option(
     "--start_date",
-    type=str,
+    type=click.STRING,
     required=True,
     help="Start date of period of interest "
     "in the format YYYY-MM-DD."
 )
 @click.option(
     "--end_date",
-    type=str,
+    type=click.STRING,
     required=True,
     help="End date of period of interest "
     "in the format YYYY-MM-DD."
 )
 @click.option(
     "--maturity",
-    type=str,
+    type=click.STRING,
     required=False,
     help="Maturity of scenes to consider - final, interim, nrt'. "
     "Do not include it if no filtering is needed"
 )
 @click.option(
     "--output_dir",
-    type=str,
+    type=click.STRING,
     required=True,
     help="Directory where to save output, a folder will be created."
 )
 @click.option(
     "--vmax",
-    type=str,
+    type=click.STRING,
     required=False,
     help="Upper limit of number of unmatched scenes to be used for the colour scheme of output figures."
 )

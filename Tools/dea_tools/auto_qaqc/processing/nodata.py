@@ -162,15 +162,14 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
         log.info(f"\n\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
         return temp_output # this is needed for then merging into one df of all time steps of interest
 
-    else: # this is needed for _process_product_one_time_range_thresholds
+    else: # this is needed for _process_product_one_time_range_zscore
         return df
 
 
 
-def _process_product_one_time_range_thresholds(product, time_range, all_ranges_list, temp_dir):
+def _process_product_one_time_range_zscore(product, time_range, all_ranges_list, temp_dir):
     """
-    Processes a single product over a specified time range. Includes filtering using method based on 
-    the modified z-score calculated from previous five years, or all previous years if fewer than five. 
+    Processes a single product over a specified time range. Includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five. 
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log

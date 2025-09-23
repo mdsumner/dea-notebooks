@@ -60,7 +60,7 @@ import tempfile
 from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
-from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_thresholds
+from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_zscore
 from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 
 
@@ -118,6 +118,7 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
     "different products. If not provided, outlier won't be detected and "
     "only raw counts will be included in output files."
 )
+
 
 def process_product(
     product,
@@ -203,7 +204,7 @@ def process_product(
             all_time_ranges = _generate_time_ranges(product)
             with Pool(processes=n_processes) as pool:
                 pool.starmap(
-                    _process_product_one_time_range_thresholds, [(product, time_range, all_time_ranges, temp_dir) for time_range in time_ranges] 
+                    _process_product_one_time_range_zscore, [(product, time_range, all_time_ranges, temp_dir) for time_range in time_ranges] 
                 )
 
         else:   
@@ -226,6 +227,5 @@ def process_product(
         
 
 if __name__ == "__main__":
-
     process_product()
 

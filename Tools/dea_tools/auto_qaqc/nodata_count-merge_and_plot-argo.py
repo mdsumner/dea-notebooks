@@ -37,34 +37,51 @@ from plotting.nodata_plots import _plot_and_save_per_product_variable_time
 @click.command()
 @click.option(
     "--product",
-    type=str,
+    type=click.STRING,
     required=True,
     help="DEA product name, e.g., 'ga_ls_landcover_class_cyear_3'."
 )
 @click.option(
     "--output_dir",
-    type=str,
+    type=click.STRING,
     required=True,
     help="Base output directory where individual time-step CSVs are stored."
 )
 @click.option(
     "--vmax_nodata_ratio",
-    type=float,
+    type=click.FLOAT,
     default=0.4,
     help="Max missing data ratio for plots (default 0.4)."
 )
 @click.option(
     "--exclude_band",
-    type=str,
+    type=click.STRING,
     default=None,
     help="Band to exclude from average missing data plots (e.g., 'qa' or 'count')."
 )
+@click.option(
+    "--z_score_threshold",
+    type=click.INT,
+    required=False,
+    default=None,
+    help="Set the threshold of Z score for missing data pixels ratio "
+    "to flag an outlier tile. The thereshold might be different for "
+    "different products. If not provided, outlier won't be detected and "
+    "only raw counts will be included in output files."
+)
 
 
-def merge_and_plot(product, output_dir, vmax_nodata_ratio, exclude_band):
+def merge_and_plot(
+    product, 
+    output_dir, 
+    vmax_nodata_ratio, 
+    exclude_band,
+    z_score_threshold=None,
+):
     """
-    Merge per-time-step CSVs and generate plots,
+    Merge per-time-step CSVs and generate plots and GeoJSON vectors,
     using a temporary working directory for intermediate results.
+    Applies outlier detection if modified z score threshold is provided.
     """
 
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -78,6 +95,7 @@ def merge_and_plot(product, output_dir, vmax_nodata_ratio, exclude_band):
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
+            z_score_threshold=z_score_threshold,
         )
 
 
