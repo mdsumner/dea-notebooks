@@ -137,7 +137,7 @@ def _get_grid_and_add_results(df, value_col='missing_ratio', z_score_threshold=N
 
 
 
-def _plot_and_save_per_product_variable_time(
+def _plot_and_save_summary(
     product,
     df,
     output_dir, 

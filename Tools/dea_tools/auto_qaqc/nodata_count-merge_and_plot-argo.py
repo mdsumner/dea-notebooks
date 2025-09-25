@@ -31,7 +31,7 @@ import tempfile
 import click
 
 from processing.nodata import _merge_all_times_outputs_s3
-from plotting.nodata_plots import _plot_and_save_per_product_variable_time
+from plotting.nodata_plots import _plot_and_save_summary
 
 
 @click.command()
@@ -88,7 +88,7 @@ def merge_and_plot(
         
         no_data_count_df = _merge_all_times_outputs_s3(product, temp_dir, output_dir)
 
-        _plot_and_save_per_product_variable_time(
+        _plot_and_save_summary(
             product,
             no_data_count_df,
             output_dir,

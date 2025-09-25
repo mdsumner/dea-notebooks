@@ -61,7 +61,7 @@ from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
 from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_zscore
-from plotting.nodata_plots import _plot_and_save_per_product_variable_time
+from plotting.nodata_plots import _plot_and_save_summary
 
 
 @click.command()
@@ -215,7 +215,7 @@ def process_product(
 
         no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir) # this also saves the file as CSV
 
-        _plot_and_save_per_product_variable_time(  # this will also save a geojson file
+        _plot_and_save_summary(  # this will also save a geojson file
             product,
             no_data_count_df,
             output_dir,
