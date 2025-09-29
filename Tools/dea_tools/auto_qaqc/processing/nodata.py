@@ -184,17 +184,17 @@ def _process_product_one_time_range_zscore(product, time_range, all_ranges_list,
     # calculate modified z score
     log.info(f"Calculating modified Z score for [{run_id}], using {previous_ranges}\n\n")
 
-    list_df = []
-    for step in previous_ranges:
-        list_df.append(_process_product_one_time_range(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) 
-        # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
+    # list_df = []
+    # for step in previous_ranges:
+    #     list_df.append(_process_product_one_time_range(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) 
+    #     # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
 
-    # with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
-    #     futures = [
-    #         executor.submit(_process_product_one_time_range, product, step, temp_dir, False, True)
-    #         for step in previous_ranges
-    #     ]
-    #     list_df = [f.result() for f in futures]
+    with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
+        futures = [
+            executor.submit(_process_product_one_time_range, product, step, temp_dir, False, True)
+            for step in previous_ranges
+        ]
+        list_df = [f.result() for f in futures]
 
     # join all df from previous time steps
     df_all_prev = pd.concat(list_df, ignore_index=True)
