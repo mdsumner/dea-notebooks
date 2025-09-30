@@ -154,6 +154,12 @@ def _get_all_ard_id(deriv_tile_id, ard_product=None, time_range=None):
 
     else:
         # retrive automatically from metadata
+        lineage = dc.index.datasets.get(deriv_tile_id, include_sources=True).sources # this is a dictionary
+        lineage_ids = [] 
+        for k,v in lineage.items(): 
+            lineage_ids.append(v.id)
+        lineage_ids = set(lineage_ids)
+
         
 #############################################################################################
 ###############################################################################################
