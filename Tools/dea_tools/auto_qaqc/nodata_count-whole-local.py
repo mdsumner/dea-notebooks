@@ -213,7 +213,7 @@ def process_product(
                     _process_product_one_time_range, [(product, time_range, temp_dir) for time_range in time_ranges]  
                 )
 
-        no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir) # this also saves the file as CSV
+        no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold) # this also saves the file as CSV
 
         _plot_and_save_summary(  # this will also save a geojson file
             product,
@@ -222,10 +222,8 @@ def process_product(
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
-            z_score_threshold=z_score_threshold,
         )
         
 
 if __name__ == "__main__":
     process_product()
-

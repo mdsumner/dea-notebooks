@@ -24,7 +24,7 @@ logging.basicConfig(
 )
 
 
-def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, z_score_threshold=None):
+def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
     """
     Generates a grid plot of missing data ratios across tiles.
     """
@@ -59,15 +59,14 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, z_scor
     # overlay gray where values == 0
     ax.imshow(overlay, cmap=gray_cmap, interpolation='none', aspect='auto')
 
-    # if included automatic thresholds,dots are added to indicate outliers
-    if z_score_threshold:
-        outlier_condition = (df['z_score'].abs() > z_score_threshold) # absolute modified z-score is higher than the threshold
-        df_outliers = df[outlier_condition]  
+    # if included outliers, add dots to indicate those
+    if 'outlier' in df.columns::
+        df_outliers = df['outlier']  
 
         for _, row in df_outliers.iterrows():
             x = row[x_col]
             y = row[y_col]
-            # Find column and row indices in the pivot table
+            # find column and row indices of outlier tile
             if x in pivot.columns and y in pivot.index:
                 x_idx = pivot.columns.get_loc(x)
                 y_idx = pivot.index.get_loc(y)
@@ -106,10 +105,10 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None, z_scor
 
 
 
-def _get_grid_and_add_results(df, value_col='missing_ratio', z_score_threshold=None):
+def _get_grid_and_add_results(df, value_col='missing_ratio'):
     """
     Loads a grid from DEA GeoJSON and adds result values from a DataFrame.
-    If z_score_threshold is provided, it also adds an 'outlier' attribute (1 or 0).
+    If outlier column is in df, it also adds an 'outlier' attribute.
     Returns a GeoDataFrame.
     """
     if {'x', 'y'}.issubset(df.columns):
@@ -126,12 +125,8 @@ def _get_grid_and_add_results(df, value_col='missing_ratio', z_score_threshold=N
     gdf = gpd.read_file(path_to_grid)
 
     # merge grid with values on tile coordinates
-    merged = gdf.merge(df[[x_col, y_col, value_col] + (['outlier'] if z_score_threshold and 'outlier' in df.columns else [])], 
+    merged = gdf.merge(df[[x_col, y_col, value_col] + (['outlier'] if 'outlier' in df.columns else [])], 
                        left_on=[ix_col, iy_col], right_on=[x_col, y_col], how='left')
-
-    # fill NaNs with 0 in outlier column
-    if z_score_threshold and 'outlier' in merged.columns:
-        merged['outlier'] = merged['outlier'].fillna(0).astype(int)
 
     return merged
 
@@ -148,7 +143,6 @@ def _plot_and_save_summary(
     id_col='dataset_id',
     missing_col='total_missing',
     variable_col='variable',
-    z_score_threshold=None,
 ):
     """
     create and save plots for each product-time range combination
@@ -196,16 +190,14 @@ def _plot_and_save_summary(
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
         
         # calculate mean missing across bands
-        if z_score_threshold:
-            # keep z_score during mean aggregation
-            mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score']].mean()
-            # outlier column --> 1==outlier, 0==not outlier
-            mean_df['outlier'] = (mean_df['z_score'].abs() > z_score_threshold).astype(int)
+        if 'outlier' in group_df.columns:
+            mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score','outlier']].mean()
+            mean_df['outlier'] = mean_df['outlier'].round().astype(int)
         else:
             mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean() 
 
         # generate GeoJSON output
-        grid = _get_grid_and_add_results(mean_df, value_col=value_col, z_score_threshold=z_score_threshold)
+        grid = _get_grid_and_add_results(mean_df, value_col=value_col)
 
         # save GeoJSON output
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
@@ -224,7 +216,7 @@ def _plot_and_save_summary(
         # generate figure
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}"
         log.info(f"Plotting mean missing ratio: {title}")
-        fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title, z_score_threshold=z_score_threshold)
+        fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title)
 
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
         temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
@@ -243,7 +235,7 @@ def _plot_and_save_summary(
         if not exclude_rows.empty and not (exclude_rows[value_col] == 0).all():
             title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}"
             log.info(f"plotting quality band with missing data: {title}")
-            fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title, z_score_threshold=z_score_threshold)
+            fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title)
             safe_filename = f"{product}_{exclude_band}_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
             temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
             fig.savefig(temp_filepath)  # in temporary directory

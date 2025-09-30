@@ -9,7 +9,6 @@ import warnings
 import datacube
 import logging
 
-
 def _extract_spatial_index(ds):
     """
     Extracts spatial index (x/y or path/row) from dataset metadata.
@@ -116,7 +115,7 @@ def _five_previous_time_ranges(all_ranges_list, target_time_range):
 
 
 
-def _select_scenes(list_products, start_date, end_date):
+def _select_scenes(list_products, start_date, end_date, lat=None, lon=None):
     """
     Retrieves datasets for a list of products within a specified time range.
     It takes a list of products, ideally similar products that can be combined (e.g., ga_ls8c_ard_3,ga_ls9c_ard_3)
@@ -130,9 +129,31 @@ def _select_scenes(list_products, start_date, end_date):
 
     time_range = (start_date, end_date)
 
-    all_prod_ds = []
-    for product in list_products:
-        product_ds = dc.find_datasets(product=product, time=time_range)
-        all_prod_ds += product_ds
+    all_prod_ds = dc.find_datasets(product=list_products, time=time_range, x=lon, y=lat)
 
     return all_prod_ds
+
+
+
+#########################################################################################
+############ CONTINUE
+##########################################################################################
+def _get_all_ard_id(deriv_tile_id, ard_product=None, time_range=None):
+    """
+    Retrieves all the IDs of ARD scenes used to generate a derivative product tile.
+    This information is included in the metadata as 'lineage'.
+    Some products use other derivative products as inputs,
+    in these cases the function will keep searching upstream until reaching the ARD scenes.
+    Some products (e.g. land cover) do not list any 'lineage', so it is possible
+    to define what ARD to look for and use coordinates and time range to find the ARD tile IDs
+    """
+
+    if ard_product and time_range:
+        # get centroid from derivative tile
+        #filter ARD of interest by time and location, reuse _select_scenes
+
+    else:
+        # retrive automatically from metadata
+        
+#############################################################################################
+###############################################################################################

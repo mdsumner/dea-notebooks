@@ -30,7 +30,7 @@ Last modified: August 2025
 import tempfile
 import click
 
-from processing.nodata import _merge_all_times_outputs_s3
+from processing.nodata import _merge_all_times_outputs
 from plotting.nodata_plots import _plot_and_save_summary
 
 
@@ -86,7 +86,7 @@ def merge_and_plot(
 
     with tempfile.TemporaryDirectory() as temp_dir:
         
-        no_data_count_df = _merge_all_times_outputs_s3(product, temp_dir, output_dir)
+        no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold)
 
         _plot_and_save_summary(
             product,
@@ -95,7 +95,6 @@ def merge_and_plot(
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
-            z_score_threshold=z_score_threshold,
         )
 
 

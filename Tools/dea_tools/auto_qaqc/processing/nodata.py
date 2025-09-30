@@ -229,86 +229,70 @@ def _process_product_one_time_range_zscore(product, time_range, all_ranges_list,
     
 
 
-def _merge_all_times_outputs(product, temp_dir, output_dir):
+def merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None):
     """
     Merges all individual time range CSVs into a single output.
+    Automatically handles local filesystem or S3 based on output_dir.
     """
     log = logging.getLogger(__name__)
+    is_s3 = _is_s3(output_dir)
 
-    individual_files_pattern = os.path.join(temp_dir, f"{product}_*_*.csv") # use * instead of times to allow glob to find all
-    all_csvs = sorted(glob.glob(individual_files_pattern))
-    all_central_months = [_extract_central_month_year(fname) for fname in all_csvs]
+    if is_s3:
+        # S3 bucket
+        individual_dir, _ = _nodata_output_paths(product, individual_times_folder_descriptor, output_dir) #individual times folder path
+        fs, individual_path = fsspec.core.url_to_fs(individual_dir)  # setup filesystem and path for individual CSVs
 
-    _check_for_duplicate_filenames(all_csvs)
-    _check_missing_years_from_central_dates(all_central_months)
+        csv_pattern = f"{individual_path}/{product}_*_*.csv"
+        all_csvs = sorted(fs.glob(csv_pattern))
+        if not all_csvs:
+            raise FileNotFoundError(f"No CSV files found for product '{product}' in {individual_dir}")
 
-    list_df = []
-    for csv in all_csvs:
-        log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
-        list_df.append(pd.read_csv(csv))
+        list_df = []
+        for csv in all_csvs:
+            log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
+            with fs.open(csv, "rt") as f:
+                list_df.append(pd.read_csv(f))
 
-    joined = pd.concat(list_df, axis=0).reset_index(drop=True)
+    else:
+        # local filesystem
+        individual_files_pattern = os.path.join(temp_dir, f"{product}_*_*.csv")
+        all_csvs = sorted(glob.glob(individual_files_pattern))
+        if not all_csvs:
+            raise FileNotFoundError(f"No CSV files found for product '{product}' in {temp_dir}")
+        
+        all_central_months = [_extract_central_month_year(fname) for fname in all_csvs]
 
-    if 'x' in joined.columns and 'y' in joined.columns:
-        joined = joined.sort_values(['variable', 'x', 'y'])
-    elif 'path' in joined.columns and 'row' in joined.columns:
-        joined = joined.sort_values(['variable', 'path', 'row'])
+        _check_for_duplicate_filenames(all_csvs)
+        _check_missing_years_from_central_dates(all_central_months)
 
-    output_file = f'all-times-no-data-count-{product}.csv'
-    temp_output = os.path.join(temp_dir, output_file)
-    joined.to_csv(temp_output, index=False)
+        list_df = []
+        for csv in all_csvs:
+            log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
+            list_df.append(pd.read_csv(csv))
 
-    _, output_file_path = _nodata_output_paths(product,all_times_folder_descriptor,output_dir)
-
-    log.info(f"Writing merged CSV to {output_file_path}\n\n")
-    _write_output(temp_output,output_file_path)
-
-    return joined
-
-
-
-def _merge_all_times_outputs_s3(product, temp_dir, output_dir):
-    """
-    Merge individual time range CSVs stored in S3 into a single CSV output on S3.
-    This function is meant to work with intermediary files saved in S3.
-    """
-    log = logging.getLogger(__name__)
-
-    # Get individual times folder path
-    individual_dir, _ = _nodata_output_paths(product, individual_times_folder_descriptor, output_dir)
-
-    # Setup filesystem and path for individual CSVs
-    fs, individual_path = fsspec.core.url_to_fs(individual_dir)
-
-    csv_pattern = f"{individual_path}/{product}_*_*.csv"
-    all_csvs = sorted(fs.glob(csv_pattern))
-    if not all_csvs:
-        raise FileNotFoundError(f"No CSV files found for product '{product}' in {individual_dir}")
-
-    # Read and concatenate all CSVs
-    list_df = []
-    for csv in all_csvs:
-        log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
-        with fs.open(csv, "rt") as f:
-            list_df.append(pd.read_csv(f))
-
+    # concatenate individual time steps dataframes
     joined = pd.concat(list_df, ignore_index=True)
+    
+    if z_score_threshold is not None:
+        # outlier column --> 1==outlier, 0==not outlier
+        joined['outlier'] = (joined['z_score'].abs() > z_score_threshold).astype(int)
 
+    # sort df 
     if 'x' in joined.columns and 'y' in joined.columns:
         joined = joined.sort_values(['variable', 'x', 'y'])
     elif 'path' in joined.columns and 'row' in joined.columns:
         joined = joined.sort_values(['variable', 'path', 'row'])
 
-    # Save in temp directory
+    # save in temp dir
     output_file = f'all-times-no-data-count-{product}.csv'
     temp_output = os.path.join(temp_dir, output_file)
     joined.to_csv(temp_output, index=False)
 
-    # Determine final output folder and CSV path
+    # determine final output path
     _, output_file_path = _nodata_output_paths(product, all_times_folder_descriptor, output_dir)
 
     log.info(f"Writing merged CSV to {output_file_path}\n\n")
-    _write_output(temp_output, output_file_path)
+    _write_output(temp_output, output_file_path) # save in final destination
 
     return joined
 
@@ -375,4 +359,3 @@ def _nodata_same_for_all_bands(
             output_file_path = os.path.join(output_dir, all_times_folder_descriptor, filename)
         _write_output(temp_filepath,output_file_path)
         return False
-
