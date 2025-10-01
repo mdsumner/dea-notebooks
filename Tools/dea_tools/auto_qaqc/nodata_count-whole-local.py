@@ -60,7 +60,7 @@ import tempfile
 from multiprocessing import Pool
 
 from utils.general import _generate_time_ranges
-from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs, _process_product_one_time_range_zscore
+from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
 from plotting.nodata_plots import _plot_and_save_summary
 
 
@@ -200,18 +200,16 @@ def process_product(
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
+        all_time_ranges = None
+        z_scores = False
         if z_score_threshold:
             all_time_ranges = _generate_time_ranges(product)
-            with Pool(processes=n_processes) as pool:
-                pool.starmap(
-                    _process_product_one_time_range_zscore, [(product, time_range, all_time_ranges, temp_dir) for time_range in time_ranges] 
-                )
-
-        else:   
-            with Pool(processes=n_processes) as pool:
-                pool.starmap(
-                    _process_product_one_time_range, [(product, time_range, temp_dir) for time_range in time_ranges]  
-                )
+            z_scores = True
+            
+        with Pool(processes=n_processes) as pool:
+            pool.starmap(
+                _process_product_one_time_range, [(product, time_range, temp_dir, all_time_ranges, z_scores) for time_range in time_ranges] 
+            )
 
         no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold) # this also saves the file as CSV
 

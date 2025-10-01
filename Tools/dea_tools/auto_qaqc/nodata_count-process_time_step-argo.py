@@ -34,7 +34,7 @@ Last modified: September 2025
 """
 import click
 import tempfile
-from processing.nodata import _process_product_one_time_range, _process_product_one_time_range_zscore
+from processing.nodata import _process_product_one_time_range
 from config.constants import individual_times_folder_descriptor
 from utils.io import _nodata_output_paths, _write_output
 from utils.general import _generate_time_ranges
@@ -123,12 +123,14 @@ def process_single_time_step(
 
     # Use a temporary directory for intermediate CSV output
     with tempfile.TemporaryDirectory() as temp_dir:
+
+        all_time_ranges = None
+        z_scores = False
         if calculate_z_score:
             all_time_ranges = _generate_time_ranges(product)
-            temp_csv = _process_product_one_time_range_zscore(product, time_range, all_time_ranges, temp_dir)
-
-        else:
-            temp_csv = _process_product_one_time_range(product, time_range, temp_dir)
+            z_scores = True
+        
+        temp_csv = _process_product_one_time_range(product, time_range, temp_dir, all_time_ranges, z_scores)
 
         # Determine final output path (filename)
         _, final_output_path = _nodata_output_paths(

@@ -1,5 +1,4 @@
 # general.py
-
 """
 General utility functions for auto QA/QC module
 """
@@ -8,6 +7,19 @@ from datetime import datetime
 import warnings
 import datacube
 import logging
+
+
+def _get_start_end(time_range):
+    """
+    Returns start and end years and dates by splitting a time range string input
+    """
+    year_start = int(time_range[0][:4])
+    year_end = int(time_range[1][:4])
+    time_start = time_range[0]  # e.g. '1987-01-01'
+    time_end = time_range[1]  # e.g. '1987-12-31'
+    return year_start, year_end, time_start, time_end
+
+
 
 def _extract_spatial_index(ds):
     """
@@ -115,11 +127,12 @@ def _five_previous_time_ranges(all_ranges_list, target_time_range):
 
 
 
-def _select_scenes(list_products, start_date, end_date, lat=None, lon=None):
+def _select_scenes(list_products, start_date, end_date, x=None, y=None, crs=None):
     """
     Retrieves datasets for a list of products within a specified time range.
     It takes a list of products, ideally similar products that can be combined (e.g., ga_ls8c_ard_3,ga_ls9c_ard_3)
     Dates format: YYYY-MM-DD
+    When x, y are None all spatial extent is searched, when crs is None use default lat/lon
     """
 
     # individual instance every process to avoid issues accessing data
@@ -129,16 +142,54 @@ def _select_scenes(list_products, start_date, end_date, lat=None, lon=None):
 
     time_range = (start_date, end_date)
 
-    all_prod_ds = dc.find_datasets(product=list_products, time=time_range, x=lon, y=lat)
+    all_prod_ds = dc.find_datasets(product=list_products, time=time_range, x=x, y=y, crs=crs)
 
     return all_prod_ds
 
 
 
-#########################################################################################
-############ CONTINUE
-##########################################################################################
-def _get_all_ard_id(deriv_tile_id, ard_product=None, time_range=None):
+def _get_dataset_centre(shape, transform):
+    """ 
+    Retrieves centre coordinates of a dataset (tile) given the shape (number of pixels) and transform
+    """
+    width, height = shape
+
+    cx = width / 2
+    cy = height / 2
+
+    scale_x = transform[0]
+    translate_x = transform[2]
+    scale_y = transform[4]
+    translate_y = transform[5]
+
+    x = scale_x * cx + translate_x
+    y = scale_y * cy + translate_y
+
+    return x, y 
+
+
+
+def _walk_to_ard(dataset_id):
+    """
+    Recursively searches upstream lineage until ARD datasets are found.
+    Returns a list of ARD dataset IDs (product names containing 'ard_3').
+    """
+    lineage = dc.index.datasets.get(dataset_id, include_sources=True).sources
+
+    ard_lineage_ids = []
+
+    for source in lineage.values():
+        if 'ard_3' in source.product.name:
+            ard_lineage_ids.append(source.id)
+        else:
+            # recurse upstream
+            ard_lineage_ids.extend(_walk_to_ard(source.id))
+
+    return ard_lineage_ids
+
+
+
+def _get_lineage_ard_ids(deriv_product, deriv_tile_id, ard_products=None, time_range=None):
     """
     Retrieves all the IDs of ARD scenes used to generate a derivative product tile.
     This information is included in the metadata as 'lineage'.
@@ -148,18 +199,17 @@ def _get_all_ard_id(deriv_tile_id, ard_product=None, time_range=None):
     to define what ARD to look for and use coordinates and time range to find the ARD tile IDs
     """
 
-    if ard_product and time_range:
-        # get centroid from derivative tile
-        #filter ARD of interest by time and location, reuse _select_scenes
+    if ard_products and time_range:
+        # get centre coords from derivative tile
+        shape, transform = dc.find_datasets(product=deriv_product, id=deriv_tile_id)[0].metadata_doc['grids']['default'].values() # hard-coded [0] because when search with ID get only one dataset anyway
+        centre_x, centre_y = _get_dataset_centre(shape, transform)
+        _, _, start_date, end_date = _get_start_end(time_range)
+        lineage = _select_scenes(ard_products, start_date, end_date, x=centre_x, y=centre_y, crs='epsg:3577')
+        ard_lineage_ids = list(map(lambda x: x.metadata_doc.get("id"), lineage))
 
     else:
-        # retrive automatically from metadata
-        lineage = dc.index.datasets.get(deriv_tile_id, include_sources=True).sources # this is a dictionary
-        lineage_ids = [] 
-        for k,v in lineage.items(): 
-            lineage_ids.append(v.id)
-        lineage_ids = set(lineage_ids)
+        # automaticlaly retrive lineage
+        # recursively walk upstream until ARD datasets found
+        ard_lineage_ids = _walk_to_ard(deriv_tile_id)
 
-        
-#############################################################################################
-###############################################################################################
+    return ard_lineage_ids

@@ -1,5 +1,4 @@
 # nodata.py
-
 """
 Processing functions for missing data QA/QC
 """
@@ -20,6 +19,7 @@ from utils.general import (
     _check_for_duplicate_filenames,
     _check_missing_years_from_central_dates,
     _five_previous_time_ranges,
+    _get_start_end,
 )
 from utils.maths import _compute_median_mad, _modified_z_score
 from utils.io import _is_s3,_nodata_output_paths,_write_output
@@ -36,16 +36,12 @@ logging.basicConfig(
 )
 
 
-def _process_product_one_time_range(product, time_range, temp_dir, save_temp=True, doing_previous_steps=False):
+def _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=True, doing_previous_steps=False):
     """
     Processes a single product over a specified time range.
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
-    # first log
     log = logging.getLogger(__name__)
-    input_params = locals()
-    run_id = f"[{product}] [{time_range}]"
-    log.info(f"\n{run_id}: Using parameters {input_params}\n\n")
 
     # individual instance every process to avoid issues accessing data
     dc = datacube.Datacube(
@@ -55,10 +51,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
     datasets = dc.find_datasets(product=product, time=time_range)
     total_ds = len(datasets)
 
-    year_start = int(time_range[0][:4])
-    year_end = int(time_range[1][:4])
-    time_start = time_range[0]  # e.g. '1987-01-01'
-    time_end = time_range[1]  # e.g. '1987-12-31'
+    year_start, year_end, time_start, time_end = _get_start_end(time_range)
 
     base_columns = {
         "product": str,
@@ -80,7 +73,6 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
         "row": int,
     }
     df = pd.DataFrame({col: pd.Series(dtype=dt) for col, dt in base_columns.items()})
-
     
     for idx, ds in enumerate(datasets, 1):
         count = 1
@@ -155,21 +147,22 @@ def _process_product_one_time_range(product, time_range, temp_dir, save_temp=Tru
     elif "path" in df.columns and "row" in df.columns:
         df = df.sort_values(["path", "row"])
 
-    if save_temp == True: # 
+    if save_temp == True: 
         # intermediary files (each individual time step) will be saved in temporary folder
         temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
         df.to_csv(temp_output, index=False)
         log.info(f"\n\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
         return temp_output # this is needed for then merging into one df of all time steps of interest
 
-    else: # this is needed for _process_product_one_time_range_zscore
+    else: # this is needed for _process_product_one_time_range
         return df
 
 
 
-def _process_product_one_time_range_zscore(product, time_range, all_ranges_list, temp_dir):
+def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_list=None , z_scores=False):
     """
-    Processes a single product over a specified time range. Includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five. 
+    Processes a single product over a specified time range. 
+    If required, includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five. 
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log
@@ -178,56 +171,62 @@ def _process_product_one_time_range_zscore(product, time_range, all_ranges_list,
     run_id = f"[{product}] [{time_range}]"
     log.info(f"{run_id}: Using parameters {input_params}\n\n")
 
-    # get previous ranges
-    previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
-
-    # calculate modified z score
-    log.info(f"Calculating modified Z score for [{run_id}], using {previous_ranges}\n\n")
-
-    # list_df = []
-    # for step in previous_ranges:
-    #     list_df.append(_process_product_one_time_range(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) 
-    #     # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
-
-    with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
-        futures = [
-            executor.submit(_process_product_one_time_range, product, step, temp_dir, False, True)
-            for step in previous_ranges
-        ]
-        list_df = [f.result() for f in futures]
-
-    # join all df from previous time steps
-    df_all_prev = pd.concat(list_df, ignore_index=True)
-
-    if "x" in df_all_prev.columns and "y" in df_all_prev.columns:
-        group_cols = ["x", "y", "variable"]
-    elif "path" in df_all_prev.columns and "row" in df_all_prev.columns:
-        group_cols = ["path", "row", "variable"]
-
-    # compute median and mad per group
-    stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad).reset_index() # reset index to avoid nested index
-
-    df_current = _process_product_one_time_range(product, time_range, temp_dir, save_temp=False)
-
-    # merge previous stats (median, MAD) into current df to calculate modified z-score
-    df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
-
-    df_merged["z_score"] = df_merged.apply(
-        lambda row: _modified_z_score(row, df_all_prev, group_cols),
-        axis=1 # apply functions to rows
-    )
-
-    # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
-    time_start = time_range[0]  # e.g. '1987-01-01'
-    time_end = time_range[1]  # e.g. '1987-12-31'
-
-    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
-    df_merged.to_csv(temp_output, index=False)
-    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
+    if all_ranges_list and z_score:
+        # get previous ranges
+        previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
     
-    return temp_output
+        # calculate modified z score
+        log.info(f"Calculating modified Z score for [{run_id}], using {previous_ranges}\n\n")
     
+        # OLD: compute previous time steps sequentially 
+        # list_df = []
+        # for step in previous_ranges:
+        #     list_df.append(_process_product_one_time_range_core(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) 
+        #     # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
+    
+        with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
+            futures = [
+                executor.submit(_process_product_one_time_range, product, step, temp_dir, False, True)
+                for step in previous_ranges
+            ]
+            list_df = [f.result() for f in futures]
+    
+        # join all df from previous time steps
+        df_all_prev = pd.concat(list_df, ignore_index=True)
+    
+        if "x" in df_all_prev.columns and "y" in df_all_prev.columns:
+            group_cols = ["x", "y", "variable"]
+        elif "path" in df_all_prev.columns and "row" in df_all_prev.columns:
+            group_cols = ["path", "row", "variable"]
+    
+        # compute median and mad per group
+        stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad).reset_index() # reset index to avoid nested index
+    
+        df_current = _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=False)
+    
+        # merge previous stats (median, MAD) into current df to calculate modified z-score
+        df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
+    
+        df_merged["z_score"] = df_merged.apply(
+            lambda row: _modified_z_score(row, df_all_prev, group_cols),
+            axis=1 # apply functions to rows
+        )
 
+        # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
+        time_start = time_range[0]  # e.g. '1987-01-01'
+        time_end = time_range[1]  # e.g. '1987-12-31'
+    
+        temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+        df_merged.to_csv(temp_output, index=False)
+        log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
+        
+        return temp_output
+
+    else:
+         return _process_product_one_time_range_core(product, time_range, temp_dir)
+
+    
+    
 
 def merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None):
     """
@@ -273,7 +272,7 @@ def merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=Non
     # concatenate individual time steps dataframes
     joined = pd.concat(list_df, ignore_index=True)
     
-    if z_score_threshold is not None:
+    if z_score_threshold:
         # outlier column --> 1==outlier, 0==not outlier
         joined['outlier'] = (joined['z_score'].abs() > z_score_threshold).astype(int)
 
