@@ -1,5 +1,4 @@
 # nodata_count-whole-local.py
-
 """
 Tools for assessing missing data (NaNs and NoData values) in DEA datasets
 over specified time ranges using local parallel processing.
@@ -59,7 +58,7 @@ import click
 import tempfile
 from multiprocessing import Pool
 
-from utils.general import _generate_time_ranges
+from utils.dc import _generate_time_ranges
 from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
 from plotting.nodata_plots import _plot_and_save_summary
 

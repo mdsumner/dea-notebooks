@@ -1,4 +1,5 @@
 # landsat_scenes_difference.py
+
 """
 Tools for comparing spatial-temporal coverage between two scene-based Landsat products
 (e.g., DEA Landsat ARD vs derived products like water observations).
@@ -55,7 +56,7 @@ import tempfile
 import logging
 
 from config.constants import rowpath_all_ocean, rowpath_all_land, rowpath_coast
-from utils.general import _select_scenes
+from utils.dc import _select_scenes
 from processing.scenes import _count_scenes, _reduce_to_common_scenes, _diff_scenes, _missing_scenes_info, _fmask_summary
 from plotting.scenes_plots import _plot_and_save_missing_scenes_and_fmask
 

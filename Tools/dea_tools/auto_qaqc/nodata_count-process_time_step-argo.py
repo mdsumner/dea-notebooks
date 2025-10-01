@@ -37,7 +37,7 @@ import tempfile
 from processing.nodata import _process_product_one_time_range
 from config.constants import individual_times_folder_descriptor
 from utils.io import _nodata_output_paths, _write_output
-from utils.general import _generate_time_ranges
+from utils.dc import _generate_time_ranges
 
 
 @click.command()

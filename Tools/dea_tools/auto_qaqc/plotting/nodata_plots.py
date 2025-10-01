@@ -1,5 +1,4 @@
 # nodata_plots.py
-
 """
 Plotting utilities for visualising missing data in a tiles grid.
 """

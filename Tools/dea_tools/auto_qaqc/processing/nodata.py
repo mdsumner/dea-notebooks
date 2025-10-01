@@ -13,8 +13,9 @@ from concurrent.futures import ThreadPoolExecutor
 import datacube
 import fsspec
 
+from utils.dc import _extract_spatial_index
+
 from utils.general import (
-    _extract_spatial_index,
     _extract_central_month_year,
     _check_for_duplicate_filenames,
     _check_missing_years_from_central_dates,
@@ -225,7 +226,6 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     else:
          return _process_product_one_time_range_core(product, time_range, temp_dir)
 
-    
     
 
 def merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None):
