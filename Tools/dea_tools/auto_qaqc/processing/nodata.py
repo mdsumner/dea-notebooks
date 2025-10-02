@@ -171,7 +171,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     run_id = f"[{product}] [{time_range}]"
     log.info(f"{run_id}: Using parameters {input_params}\n\n")
 
-    if all_ranges_list and z_score:
+    if all_ranges_list and z_scores:
         # get previous ranges
         previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
     
