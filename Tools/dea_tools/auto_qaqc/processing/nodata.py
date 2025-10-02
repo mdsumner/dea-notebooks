@@ -339,9 +339,11 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     
     if z_score_threshold:
         # outlier column --> 1==outlier, 0==not outlier
+        log.info('Find outliers')
         joined['outlier'] = (joined['z_score'].abs() > z_score_threshold).astype(int)
 
         # extract metadata from upstream ARD scenes if outlier detected 
+        log.info('Adding lineage ARD metadata')
         # get IDs of lineage ARD scenes
         joined['ard_lineage_ids'] = joined['dataset_id'].apply(lambda ds_id: _get_lineage_ard_ids(deriv_tile_id=ds_id))
         # get how many these ARD scenes are 
