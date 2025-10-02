@@ -114,3 +114,23 @@ def _get_dataset_centre(shape, transform):
     y = scale_y * cy + translate_y
 
     return x, y 
+
+
+
+def _aggregate_df(df, names_cols_with_list, name_outlier_col):
+    """
+    Aggregates a dataframe using the mean, except for columns containing lists,
+    which are joined instead. Outlier column is rounded to 0 or 1
+    """
+    
+    agg_dict = {}
+
+    for col in df.columns:
+        if col in names_cols_with_list:
+            agg_dict[col] = lambda x: [i for sublist in x for i in sublist]
+        elif col == name_outlier_col:
+            agg_dict[col] = lambda x: int(round(x.mean()))
+        else:
+            agg_dict[col] = 'mean'
+
+    return agg_dict

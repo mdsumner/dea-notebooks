@@ -12,15 +12,72 @@ from matplotlib.colors import ListedColormap
 import logging
 
 from utils.io import _is_s3, _nodata_output_paths, _write_output
+from utils.general import _aggregate_df
 from processing.nodata import _nodata_same_for_all_bands
 
-from config.constants import all_times_folder_descriptor, LS_C3_expanded_grid
-
+from config.constants import (
+    all_times_folder_descriptor, 
+    LS_C3_expanded_grid,
+    ard_metadata_list_cols,
+    ard_metadata_mean_cols
+)
 
 logging.basicConfig(
     level=logging.INFO,  
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
 )
+
+
+
+def _get_grid_and_add_results(df, value_col='missing_ratio'):
+    """
+    Loads a grid from DEA GeoJSON and adds result values from a DataFrame.
+    If outlier column is in df, it also adds an 'outlier' attribute.
+    Returns a GeoDataFrame.
+    """
+    if {'x', 'y'}.issubset(df.columns):
+        x_col, y_col = 'x', 'y'
+        ix_col, iy_col = 'ix', 'iy'
+        path_to_grid = LS_C3_expanded_grid
+    elif {'path', 'row'}.issubset(df.columns):
+        x_col, y_col = 'path', 'row'
+        #ix_col, iy_col =
+        #path_to_grid = 
+    else:
+        raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
+
+    gdf = gpd.read_file(path_to_grid)
+
+    # merge grid with values on tile coordinates
+    merged = gdf.merge(
+        df[
+            [x_col, y_col, value_col]
+            + (
+                [
+                    'outlier',
+                    'gqa_mean_list',
+                    'gqa_mean_mean',
+                    'fmask_clear_list',
+                    'fmask_clear_mean',
+                    'fmask_cloud_list',
+                    'fmask_cloud_mean',
+                    'fmask_water_list',
+                    'fmask_water_mean',
+                    'fmask_cloud_shadow_list',
+                    'fmask_cloud_shadow_mean',
+                    'fmask_snow_list',
+                    'fmask_snow_mean',
+                ]
+                if 'outlier' in df.columns
+                else []
+            )
+        ],
+        left_on=[ix_col, iy_col],
+        right_on=[x_col, y_col],
+        how='left',
+    )
+    return merged
+
 
 
 def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
@@ -103,34 +160,7 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
     return fig
 
 
-#### TO-DO add lineage ARD metadata ######
-def _get_grid_and_add_results(df, value_col='missing_ratio'):
-    """
-    Loads a grid from DEA GeoJSON and adds result values from a DataFrame.
-    If outlier column is in df, it also adds an 'outlier' attribute.
-    Returns a GeoDataFrame.
-    """
-    if {'x', 'y'}.issubset(df.columns):
-        x_col, y_col = 'x', 'y'
-        ix_col, iy_col = 'ix', 'iy'
-        path_to_grid = LS_C3_expanded_grid
-    elif {'path', 'row'}.issubset(df.columns):
-        x_col, y_col = 'path', 'row'
-        #ix_col, iy_col =
-        #path_to_grid = 
-    else:
-        raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
 
-    gdf = gpd.read_file(path_to_grid)
-
-    # merge grid with values on tile coordinates
-    merged = gdf.merge(df[[x_col, y_col, value_col] + (['outlier'] if 'outlier' in df.columns else [])], 
-                       left_on=[ix_col, iy_col], right_on=[x_col, y_col], how='left')
-
-    return merged
-
-
-#### TO-DO : handle ARD metadata when mean_df #####
 def _plot_and_save_summary(
     product,
     df,
@@ -189,9 +219,14 @@ def _plot_and_save_summary(
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
         
         # calculate mean missing across bands
-        if 'outlier' in group_df.columns:
-            mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score','outlier']].mean()
-            mean_df['outlier'] = mean_df['outlier'].round().astype(int)
+        if 'outlier' in group_df.columns:            
+            agg_dict = _aggregate_df(
+                group_df,
+                names_cols_with_list=ard_metadata_list_cols,
+                name_outlier_col='outlier'
+            )
+            mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols].agg(agg_dict)
+
         else:
             mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean() 
 

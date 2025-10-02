@@ -14,6 +14,11 @@ const_mad = 0.6745
 # URL to Landsat collection 3 expanded grid
 LS_C3_expanded_grid = 'https://data.dea.ga.gov.au/derivative/ga_summary_grid_c3_expanded.geojson'
 
+# ARD metadata columns added when outlier derivative product tile is identified
+# the same names are repeated in processing.nodata.py _extract_gqa_and_fmask()
+ard_metadata_list_cols = ['gqa_mean_list','fmask_clear_list','fmask_cloud_list','fmask_water_list','fmask_cloud_shadow_list','fmask_snow_list']
+ard_metadata_mean_cols = ['gqa_mean_mean','fmask_clear_mean','fmask_cloud_mean','fmask_water_mean','fmask_cloud_shadow_mean','fmask_snow_mean'] # single value
+
 # Landsat row/path tuples of scenes with only ocean in them
 rowpath_all_ocean = [
     (67,123),(67,122),(68,128),(68,97),(69,111),(70,112),(70,111),
