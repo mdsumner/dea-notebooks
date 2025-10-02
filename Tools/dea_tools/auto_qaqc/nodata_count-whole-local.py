@@ -25,6 +25,8 @@ Key Features:
    This indicates an unusual ratio of missing data points in either direction,
    either considerably more or considerably fewer than expected.
    Outlier tiles are marked in the output figure with a dot symbol overlay.
+  *If a tile is identified to be an outlier, its lineage ARD scenes number and metadata are extracted.
+   ARD lineage is retrived automatically, unless a specific ARD product is provided.
 - Work for local output destinations.
 
 Output Structure:
@@ -108,6 +110,17 @@ from plotting.nodata_plots import _plot_and_save_summary
     "If not provided, default product time ranges will be used."
 )
 @click.option(
+    "--manual_ard_lineage",
+    type=click.STRING,
+    required=False,
+    help="Optional string or comma-separated list of ARD products "
+    "known to be the lineage of the derivative product analysed. "
+    "Examples: 'ga_ls5t_ard_3' or 'ga_ls5t_ard_3,ga_ls7e_ard_3' "
+    "This parameters should be used for products that "
+    "do not list lineage (e.g. Land Cover). "
+    "If not provided, ARD lineage is retrieved automatically."
+)
+@click.option(
     "--z_score_threshold",
     type=click.INT,
     required=False,
@@ -127,6 +140,7 @@ def process_product(
     z_score_threshold=None,
     exclude_band=None,
     time_ranges=None,
+    manual_ard_lineage=None,
 ):
     """
     Run a full missing data QA/QC workflow for a given DEA product.
@@ -178,6 +192,14 @@ def process_product(
         E.g., "2010-01-01,2010-12-31;2011-01-01,2011-12-31"
         This defines the temporal periods to analyse. If not provided,
         all available time ranges for the product will be used automatically.
+
+    manual_ard_lineage : str , optional
+        A string represting a single name or list of comma-separated names of ARD products
+        known to be the lineage of the derivative product analysed. Format examples: 'ga_ls5t_ard_3' or 
+        'ga_ls5t_ard_3,ga_ls7e_ard_3'. For instance, use 'ga_ls5t_ard_3' for Land Cover for
+        time range '1990-01-01,1990-12-31'. This parameter is to be used if wanted to avoid
+        automatic search for lineage or for products that do not list lineage (e.g. Land Cover).
+        If not provided (default) ARD lineage is attempted to be retrieved automatically.
     """
 
     if time_ranges:
@@ -210,7 +232,16 @@ def process_product(
                 _process_product_one_time_range, [(product, time_range, temp_dir, all_time_ranges, z_scores) for time_range in time_ranges] 
             )
 
-        no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold) # this also saves the file as CSV
+        if manual_ard_lineage: # transform long string into list of individual string product names
+            manual_ard_lineage = manual_ard_lineage.split(',')
+            
+        no_data_count_df = _merge_all_times_outputs(  # this also saves the file as CSV
+            product, 
+            temp_dir, 
+            output_dir, 
+            z_score_threshold=z_score_threshold, 
+            lineage_ard_products=manual_ard_lineage,
+        )
 
         _plot_and_save_summary(  # this will also save a geojson file
             product,

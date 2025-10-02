@@ -293,10 +293,11 @@ def _extract_gqa_and_fmask(df):
 
 
 
-def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None):
+def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None, lineage_ard_products=None):
     """
     Merges all individual time range CSVs into a single output.
     Automatically handles local filesystem or S3 based on output_dir.
+    Use lineage_ard_products for datasets that do not include lineage (e.g. Land Cover) 
     """
     log = logging.getLogger(__name__)
     is_s3 = _is_s3(output_dir)
@@ -345,7 +346,15 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         # extract metadata from upstream ARD scenes if outlier detected 
         log.info('Adding lineage ARD metadata')
         # get IDs of lineage ARD scenes
-        joined['ard_lineage_ids'] = joined['dataset_id'].apply(lambda ds_id: _get_lineage_ard_ids(deriv_tile_id=ds_id))
+        joined['ard_lineage_ids'] = joined.apply(
+            lambda row: _get_lineage_ard_ids(
+                deriv_tile_id=row['dataset_id'],
+                ard_products=lineage_ard_products,
+                start_date=row['time_start'], 
+                end_date=row['time_end']
+            ),
+            axis=1
+        )
         # get how many these ARD scenes are 
         joined['ard_lineage_count'] = joined['ard_lineage_ids'].apply(len)
         

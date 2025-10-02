@@ -49,11 +49,8 @@ def _select_scenes(list_products, start_date, end_date, x=None, y=None, crs=None
     Dates format: YYYY-MM-DD
     When x, y are None all spatial extent is searched, when crs is None use default lat/lon
     """
-
     # individual instance every process to avoid issues accessing data
-    dc = datacube.Datacube(
-        app=f"{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
-    ) 
+    dc = datacube.Datacube(app=f"{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}") 
 
     time_range = (start_date, end_date)
 
@@ -84,7 +81,7 @@ def _walk_to_ard(dataset_id):
 
 
 
-def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, time_range=None):
+def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, start_date=None, end_date=None):
     """
     Retrieves all the IDs of ARD scenes used to generate a derivative product tile.
     This information is included in the metadata as 'lineage'.
@@ -94,7 +91,7 @@ def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, time_range=None):
     to define what ARD to look for and use coordinates and time range to find the ARD tile IDs
     """
     dc = datacube.Datacube(app="get_lineage_ard_ids")
-    if ard_products and time_range:
+    if ard_products:
         # get centre coords from derivative tile
         metadata_doc = dc.index.datasets.get(deriv_tile_id).metadata_doc
         
@@ -102,8 +99,6 @@ def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, time_range=None):
         centre_x, centre_y = _get_dataset_centre(shape, transform)
         
         crs = metadata_doc['crs']
-        
-        _, _, start_date, end_date = _get_start_end(time_range)
         
         lineage = _select_scenes(ard_products, start_date, end_date, x=centre_x, y=centre_y, crs=crs)
         ard_lineage_ids = list(map(lambda x: x.metadata_doc.get("id"), lineage))
