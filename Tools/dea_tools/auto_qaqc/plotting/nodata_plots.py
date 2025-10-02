@@ -59,7 +59,7 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
     ax.imshow(overlay, cmap=gray_cmap, interpolation='none', aspect='auto')
 
     # if included outliers, add dots to indicate those
-    if 'outlier' in df.columns::
+    if 'outlier' in df.columns:
         df_outliers = df['outlier']  
 
         for _, row in df_outliers.iterrows():
