@@ -13,8 +13,6 @@ from concurrent.futures import ThreadPoolExecutor
 import datacube
 import fsspec
 
-from utils.dc import _extract_spatial_index
-
 from utils.general import (
     _extract_central_month_year,
     _check_for_duplicate_filenames,
@@ -24,6 +22,7 @@ from utils.general import (
 )
 from utils.maths import _compute_median_mad, _modified_z_score
 from utils.io import _is_s3,_nodata_output_paths,_write_output
+from utils.dc import _extract_spatial_index, _get_lineage_ard_ids
 
 from config.constants import (
     individual_times_folder_descriptor,
@@ -226,9 +225,75 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     else:
          return _process_product_one_time_range_core(product, time_range, temp_dir)
 
-    
 
-def merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None):
+
+def _extract_gqa_and_fmask(df):
+    """
+    For each row in df['ard_lineage_ids'] generated in processing/nodata.py, extract:
+      - list and mean of gqa:mean_xy
+      - list and mean of fmask values
+    Returns four lists, to be added as columns in df
+    """
+    dc = datacube.Datacube(app='extract_gqa_and_fmask')
+    
+    # prepare lists that will be used to populate df, with None as value all rows initially
+    n = len(df)
+    gqa_lists, gqa_mean = [None]*n, [None]*n
+    clear_lists, clear_mean = [None]*n, [None]*n
+    cloud_lists, cloud_mean = [None]*n, [None]*n
+    water_lists, water_mean = [None]*n, [None]*n
+    shadow_lists, shadow_mean = [None]*n, [None]*n
+    snow_lists, snow_mean = [None]*n, [None]*n
+
+    for idx, row in df.iterrows():
+        if row['outlier'] != 1:
+            continue  # skip non-outliers
+
+        ids = row['ard_lineage_ids']
+        gqa_vals, clear_vals, cloud_vals, water_vals, shadow_vals, snow_vals = [], [], [], [], [], []
+
+        for i in ids:
+            props = dc.index.datasets.get(i).metadata_doc['properties']
+            gqa_vals.append(props['gqa:mean_xy'])
+            clear_vals.append(props['fmask:clear'])
+            cloud_vals.append(props['fmask:cloud'])
+            water_vals.append(props['fmask:water'])
+            shadow_vals.append(props['fmask:cloud_shadow'])
+            snow_vals.append(props['fmask:snow'])
+
+        # add outlier metadata in the lists at same position of corresponding df row
+        gqa_lists[idx] = gqa_vals
+        clear_lists[idx] = clear_vals
+        cloud_lists[idx] = cloud_vals
+        water_lists[idx] = water_vals
+        shadow_lists[idx] = shadow_vals
+        snow_lists[idx] = snow_vals
+
+        gqa_mean[idx] = np.nanmean(gqa_vals)
+        clear_mean[idx] = np.nanmean(clear_vals)
+        cloud_mean[idx] = np.nanmean(cloud_vals)
+        water_mean[idx] = np.nanmean(water_vals)
+        shadow_mean[idx] = np.nanmean(shadow_vals)
+        snow_mean[idx] = np.nanmean(snow_vals)
+
+    return {
+        'gqa_mean_list': gqa_lists,
+        'gqa_mean_mean': gqa_mean,
+        'fmask_clear_list': clear_lists,
+        'fmask_clear_mean': clear_mean,
+        'fmask_cloud_list': cloud_lists,
+        'fmask_cloud_mean': cloud_mean,
+        'fmask_water_list': water_lists,
+        'fmask_water_mean': water_mean,
+        'fmask_cloud_shadow_list': shadow_lists,
+        'fmask_cloud_shadow_mean': shadow_mean,
+        'fmask_snow_list': snow_lists,
+        'fmask_snow_mean': snow_mean,
+    }
+
+
+
+def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None):
     """
     Merges all individual time range CSVs into a single output.
     Automatically handles local filesystem or S3 based on output_dir.
@@ -275,6 +340,17 @@ def merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=Non
     if z_score_threshold:
         # outlier column --> 1==outlier, 0==not outlier
         joined['outlier'] = (joined['z_score'].abs() > z_score_threshold).astype(int)
+
+        # extract metadata from upstream ARD scenes if outlier detected 
+        # get IDs of lineage ARD scenes
+        joined['ard_lineage_ids'] = joined['dataset_id'].apply(lambda ds_id: _get_lineage_ard_ids(deriv_tile_id=ds_id))
+        # get how many these ARD scenes are 
+        joined['ard_lineage_count'] = joined['ard_lineage_ids'].apply(len)
+        
+        # get gqa and fmask of lineage ARD
+        extra_cols = _extract_gqa_and_fmask(joined)
+        for col, values in extra_cols.items():
+            joined[col] = values
 
     # sort df 
     if 'x' in joined.columns and 'y' in joined.columns:

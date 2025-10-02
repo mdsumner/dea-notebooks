@@ -6,7 +6,10 @@ Datacube-related utility functions for auto QA/QC module
 from datetime import datetime
 import warnings
 import datacube
-import logging
+import logging 
+import numpy as np
+
+from utils.general import _get_start_end, _get_dataset_centre
 
 
 def _extract_spatial_index(ds):
@@ -30,7 +33,7 @@ def _generate_time_ranges(product_name):
     """
     Retrieves all available time ranges for a product from the datacube index.
     """
-    dc = datacube.Datacube(app="get_times_qaqc")
+    dc = datacube.Datacube(app="generate_time_ranges")
     datasets = dc.index.datasets.search(product=product_name)
     time_ranges = set()
     for ds in datasets:
@@ -65,6 +68,7 @@ def _walk_to_ard(dataset_id):
     Recursively searches upstream lineage until ARD datasets are found.
     Returns a list of ARD dataset IDs (product names containing 'ard_3').
     """
+    dc = datacube.Datacube(app="walk_to_ard")
     lineage = dc.index.datasets.get(dataset_id, include_sources=True).sources
 
     ard_lineage_ids = []
@@ -73,14 +77,14 @@ def _walk_to_ard(dataset_id):
         if 'ard_3' in source.product.name:
             ard_lineage_ids.append(source.id)
         else:
-            # recurse upstream
+            # recursive search upstream
             ard_lineage_ids.extend(_walk_to_ard(source.id))
 
     return ard_lineage_ids
 
 
 
-def _get_lineage_ard_ids(deriv_product, deriv_tile_id, ard_products=None, time_range=None):
+def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, time_range=None):
     """
     Retrieves all the IDs of ARD scenes used to generate a derivative product tile.
     This information is included in the metadata as 'lineage'.
@@ -89,15 +93,20 @@ def _get_lineage_ard_ids(deriv_product, deriv_tile_id, ard_products=None, time_r
     Some products (e.g. land cover) do not list any 'lineage', so it is possible
     to define what ARD to look for and use coordinates and time range to find the ARD tile IDs
     """
-
+    dc = datacube.Datacube(app="get_lineage_ard_ids")
     if ard_products and time_range:
         # get centre coords from derivative tile
-        shape, transform = dc.find_datasets(product=deriv_product, id=deriv_tile_id)[0].metadata_doc['grids']['default'].values() # hard-coded [0] because when search with ID get only one dataset anyway
+        metadata_doc = dc.index.datasets.get(deriv_tile_id).metadata_doc
+        
+        shape, transform = metadata_doc['grids']['default'].values()
         centre_x, centre_y = _get_dataset_centre(shape, transform)
+        
+        crs = metadata_doc['crs']
+        
         _, _, start_date, end_date = _get_start_end(time_range)
-        lineage = _select_scenes(ard_products, start_date, end_date, x=centre_x, y=centre_y, crs='epsg:3577')
+        
+        lineage = _select_scenes(ard_products, start_date, end_date, x=centre_x, y=centre_y, crs=crs)
         ard_lineage_ids = list(map(lambda x: x.metadata_doc.get("id"), lineage))
-
     else:
         # automaticlaly retrive lineage
         # recursively walk upstream until ARD datasets found
