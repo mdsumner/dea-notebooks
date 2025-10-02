@@ -94,6 +94,16 @@ from plotting.nodata_plots import _plot_and_save_summary
     "Lower limits highlight smaller missing data ratios"
 )
 @click.option(
+    "--z_score_threshold",
+    type=click.INT,
+    required=False,
+    default=None,
+    help="Set the threshold of Z score for missing data pixels ratio "
+    "to flag an outlier tile. The thereshold might be different for "
+    "different products. If not provided, outlier won't be detected and "
+    "only raw counts will be included in output files."
+)
+@click.option(
     "--exclude_band",
     type=click.STRING,
     required=False,
@@ -120,16 +130,7 @@ from plotting.nodata_plots import _plot_and_save_summary
     "do not list lineage (e.g. Land Cover). "
     "If not provided, ARD lineage is retrieved automatically."
 )
-@click.option(
-    "--z_score_threshold",
-    type=click.INT,
-    required=False,
-    default=None,
-    help="Set the threshold of Z score for missing data pixels ratio "
-    "to flag an outlier tile. The thereshold might be different for "
-    "different products. If not provided, outlier won't be detected and "
-    "only raw counts will be included in output files."
-)
+
 
 
 def process_product(

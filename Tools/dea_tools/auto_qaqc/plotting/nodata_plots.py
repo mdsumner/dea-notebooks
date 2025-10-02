@@ -103,7 +103,7 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
     return fig
 
 
-
+#### TO-DO add lineage ARD metadata ######
 def _get_grid_and_add_results(df, value_col='missing_ratio'):
     """
     Loads a grid from DEA GeoJSON and adds result values from a DataFrame.
@@ -130,7 +130,7 @@ def _get_grid_and_add_results(df, value_col='missing_ratio'):
     return merged
 
 
-
+#### TO-DO : handle ARD metadata when mean_df #####
 def _plot_and_save_summary(
     product,
     df,

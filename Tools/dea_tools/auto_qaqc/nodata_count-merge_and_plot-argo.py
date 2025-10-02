@@ -69,6 +69,17 @@ from plotting.nodata_plots import _plot_and_save_summary
     "different products. If not provided, outlier won't be detected and "
     "only raw counts will be included in output files."
 )
+@click.option(
+    "--manual_ard_lineage",
+    type=click.STRING,
+    required=False,
+    help="Optional string or comma-separated list of ARD products "
+    "known to be the lineage of the derivative product analysed. "
+    "Examples: 'ga_ls5t_ard_3' or 'ga_ls5t_ard_3,ga_ls7e_ard_3' "
+    "This parameters should be used for products that "
+    "do not list lineage (e.g. Land Cover). "
+    "If not provided, ARD lineage is retrieved automatically."
+)
 
 
 def merge_and_plot(
@@ -77,16 +88,28 @@ def merge_and_plot(
     vmax_nodata_ratio, 
     exclude_band,
     z_score_threshold=None,
+    manual_ard_lineage=None,
 ):
     """
     Merge per-time-step CSVs and generate plots and GeoJSON vectors,
     using a temporary working directory for intermediate results.
     Applies outlier detection if modified z score threshold is provided.
+    Automatically retrieves metadata from lineage ARD scenes of outlier tiles,
+    or applies a manual ARD search if manual_ard_lineage is provided.
     """
 
     with tempfile.TemporaryDirectory() as temp_dir:
+
+        if manual_ard_lineage: # transform long string into list of individual string product names
+            manual_ard_lineage = manual_ard_lineage.split(',')
         
-        no_data_count_df = _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold)
+        no_data_count_df = _merge_all_times_outputs(
+            product, 
+            temp_dir, 
+            output_dir, 
+            z_score_threshold=z_score_threshold, 
+            lineage_ard_products=manual_ard_lineage,
+        )
 
         _plot_and_save_summary(
             product,
