@@ -120,7 +120,7 @@ from plotting.nodata_plots import _plot_and_save_summary
     "If not provided, default product time ranges will be used."
 )
 @click.option(
-    "--manual_ard_lineage",
+    "--manual_lineage_ard_names",
     type=click.STRING,
     required=False,
     help="Optional string or comma-separated list of ARD products "
@@ -141,7 +141,7 @@ def process_product(
     z_score_threshold=None,
     exclude_band=None,
     time_ranges=None,
-    manual_ard_lineage=None,
+    manual_lineage_ard_names=None,
 ):
     """
     Run a full missing data QA/QC workflow for a given DEA product.
@@ -194,7 +194,7 @@ def process_product(
         This defines the temporal periods to analyse. If not provided,
         all available time ranges for the product will be used automatically.
 
-    manual_ard_lineage : str , optional
+    manual_lineage_ard_names : str , optional
         A string represting a single name or list of comma-separated names of ARD products
         known to be the lineage of the derivative product analysed. Format examples: 'ga_ls5t_ard_3' or 
         'ga_ls5t_ard_3,ga_ls7e_ard_3'. For instance, use 'ga_ls5t_ard_3' for Land Cover for
@@ -207,8 +207,8 @@ def process_product(
         try:
             # Parse format like: "2010-01-01,2010-12-31;2011-01-01,2011-12-31"
             time_ranges = [
-                tuple(pair.strip().split(","))
-                for pair in time_ranges.split(";")
+                tuple(pair.strip().split(','))
+                for pair in time_ranges.split(';')
                 if pair
             ]
             # Basic validation: each range must have two dates
@@ -233,15 +233,15 @@ def process_product(
                 _process_product_one_time_range, [(product, time_range, temp_dir, all_time_ranges, z_scores) for time_range in time_ranges] 
             )
 
-        if manual_ard_lineage: # transform long string into list of individual string product names
-            manual_ard_lineage = manual_ard_lineage.split(',')
+        if manual_lineage_ard_names: # transform long string into list of individual string product names
+            manual_lineage_ard_names = manual_lineage_ard_names.split(',')
             
         no_data_count_df = _merge_all_times_outputs(  # this also saves the file as CSV
             product, 
             temp_dir, 
             output_dir, 
             z_score_threshold=z_score_threshold, 
-            lineage_ard_products=manual_ard_lineage,
+            lineage_ard_products=manual_lineage_ard_names,
         )
 
         _plot_and_save_summary(  # this will also save a geojson file

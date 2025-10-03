@@ -70,7 +70,7 @@ from plotting.nodata_plots import _plot_and_save_summary
     "only raw counts will be included in output files."
 )
 @click.option(
-    "--manual_ard_lineage",
+    "--manual_lineage_ard_names",
     type=click.STRING,
     required=False,
     help="Optional string or comma-separated list of ARD products "
@@ -88,27 +88,27 @@ def merge_and_plot(
     vmax_nodata_ratio, 
     exclude_band,
     z_score_threshold=None,
-    manual_ard_lineage=None,
+    manual_lineage_ard_names=None,
 ):
     """
     Merge per-time-step CSVs and generate plots and GeoJSON vectors,
     using a temporary working directory for intermediate results.
     Applies outlier detection if modified z score threshold is provided.
     Automatically retrieves metadata from lineage ARD scenes of outlier tiles,
-    or applies a manual ARD search if manual_ard_lineage is provided.
+    or applies a manual ARD search if manual_lineage_ard_names is provided.
     """
 
     with tempfile.TemporaryDirectory() as temp_dir:
 
-        if manual_ard_lineage: # transform long string into list of individual string product names
-            manual_ard_lineage = manual_ard_lineage.split(',')
+        if manual_lineage_ard_names: # transform long string into list of individual string product names
+            manual_lineage_ard_names = manual_lineage_ard_names.split(',')
         
         no_data_count_df = _merge_all_times_outputs(
             product, 
             temp_dir, 
             output_dir, 
             z_score_threshold=z_score_threshold, 
-            lineage_ard_products=manual_ard_lineage,
+            lineage_ard_products=manual_lineage_ard_names,
         )
 
         _plot_and_save_summary(
