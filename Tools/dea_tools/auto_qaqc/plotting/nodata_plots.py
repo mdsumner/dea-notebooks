@@ -52,22 +52,7 @@ def _get_grid_and_add_results(df, value_col='missing_ratio'):
     merged = gdf.merge(
         df[
             [x_col, y_col, value_col]
-            + (
-                [
-                    'outlier',
-                    'gqa_mean_list',
-                    'gqa_mean_mean',
-                    'fmask_clear_list',
-                    'fmask_clear_mean',
-                    'fmask_cloud_list',
-                    'fmask_cloud_mean',
-                    'fmask_water_list',
-                    'fmask_water_mean',
-                    'fmask_cloud_shadow_list',
-                    'fmask_cloud_shadow_mean',
-                    'fmask_snow_list',
-                    'fmask_snow_mean',
-                ]
+            + ( ['outlier']+ard_metadata_list_cols+ard_metadata_mean_cols
                 if 'outlier' in df.columns
                 else []
             )
