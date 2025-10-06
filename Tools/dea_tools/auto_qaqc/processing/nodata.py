@@ -151,7 +151,7 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
         # intermediary files (each individual time step) will be saved in temporary folder
         temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
         df.to_csv(temp_output, index=False)
-        log.info(f"\n\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
+        log.info(f"\n\n_process_product_one_time_range_core() --- {product},{time_range}: Saved intermediary CSV to temporary path: {temp_output}\n\n")
         return temp_output # this is needed for then merging into one df of all time steps of interest
 
     else: # this is needed for _process_product_one_time_range
@@ -223,7 +223,8 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
         return temp_output
 
     else:
-         return _process_product_one_time_range_core(product, time_range, temp_dir)
+        log.info(f"Skipping modified Z score for [{run_id}]\n\n")
+        return _process_product_one_time_range_core(product, time_range, temp_dir)
 
 
 
