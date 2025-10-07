@@ -200,7 +200,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
             group_cols = ["path", "row", "variable"]
     
         # compute median and mad per group
-        stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad).reset_index() # reset index to avoid nested index
+        stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad, include_groups=True).reset_index() # reset index to avoid nested index
     
         df_current = _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=False)
     
