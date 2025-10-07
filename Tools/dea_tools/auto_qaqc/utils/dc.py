@@ -12,7 +12,13 @@ import numpy as np
 from utils.general import _get_start_end, _get_dataset_centre
 
 # global datacube connection
-DC = datacube.Datacube(app="dc.py")
+DC = None
+def _get_dc():
+    global DC
+    if DC is None:
+        DC = datacube.Datacube(app="auto_qaqc")
+    return DC
+
 
 def _extract_spatial_index(ds):
     """
@@ -35,7 +41,8 @@ def _generate_time_ranges(product_name):
     """
     Retrieves all available time ranges for a product from the datacube index.
     """
-    datasets = DC.index.datasets.search(product=product_name)
+    dc = _get_dc()
+    datasets = dc.index.datasets.search(product=product_name)
     time_ranges = set()
     for ds in datasets:
         time_ranges.add((ds.time.begin.date().isoformat(), ds.time.end.date().isoformat()))
@@ -66,7 +73,8 @@ def _walk_to_ard(dataset_id):
     Recursively searches upstream lineage until ARD datasets are found.
     Returns a list of ARD dataset IDs (product names containing 'ard_3').
     """
-    lineage = DC.index.datasets.get(dataset_id, include_sources=True).sources
+    dc = _get_dc()
+    lineage = dc.index.datasets.get(dataset_id, include_sources=True).sources
 
     ard_lineage_ids = []
 
@@ -92,7 +100,8 @@ def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, start_date=None, end_
     """
     if ard_products:
         # get centre coords from derivative tile
-        metadata_doc = DC.index.datasets.get(deriv_tile_id).metadata_doc
+        dc = _get_dc()
+        metadata_doc = dc.index.datasets.get(deriv_tile_id).metadata_doc
         
         shape, transform = metadata_doc['grids']['default'].values()
         centre_x, centre_y = _get_dataset_centre(shape, transform)
