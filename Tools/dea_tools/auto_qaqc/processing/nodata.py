@@ -186,7 +186,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     
         with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
             futures = [
-                executor.submit(_process_product_one_time_range, product, step, temp_dir, False, True)
+                executor.submit(_process_product_one_time_range_core, product, step, temp_dir, False, True)
                 for step in previous_ranges
             ]
             list_df = [f.result() for f in futures]
@@ -212,7 +212,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
             axis=1 # apply functions to rows
         )
 
-        # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range)
+        # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range_core)
         time_start = time_range[0]  # e.g. '1987-01-01'
         time_end = time_range[1]  # e.g. '1987-12-31'
     
