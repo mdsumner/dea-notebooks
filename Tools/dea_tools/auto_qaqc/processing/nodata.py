@@ -433,7 +433,9 @@ def _nodata_same_for_all_bands(
         log.info('Some datasets have different number of no-data pixels across their bands, check output csv for more information')
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S') 
         failed_rows = df[df['dataset_id'].isin(failed_ids)]
-        filename = f"{failed_rows['product'].iloc[0]}_nodata_consistency_issues_{timestamp}.csv"
+        product = failed_rows['product'].iloc[0]
+        t_start, t_end = failed_rows['time_start'].iloc[0].strftime('%Y%m%d'), failed_rows['time_end'].iloc[0].strftime('%Y%m%d')
+        filename = f"{product}_{t_start}_{t_end}_nodata_consistency_issues_{timestamp}.csv"
         temp_filepath = os.path.join(temp_dir,filename)
         failed_rows.to_csv(temp_filepath, index=False)
         # move file to final directory
