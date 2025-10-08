@@ -210,7 +210,7 @@ def _plot_and_save_summary(
                 names_cols_with_list=ard_metadata_list_cols,
                 name_outlier_col='outlier'
             )
-            mean_df = group_df.groupby([x_col, y_col], as_index=False)[[value_col, 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols].agg(agg_dict)
+            mean_df = group_df.groupby([x_col, y_col], as_index=False).agg(agg_dict)[[value_col, 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols]
 
         else:
             mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean() 
