@@ -29,7 +29,7 @@ logging.basicConfig(
 
 
 
-def _get_grid_and_add_results(df, value_col='missing_ratio'):
+def _get_grid_and_add_results(df):
     """
     Loads a grid from DEA GeoJSON and adds result values from a DataFrame.
     If outlier column is in df, it also adds an 'outlier' attribute.
@@ -51,7 +51,7 @@ def _get_grid_and_add_results(df, value_col='missing_ratio'):
     # merge grid with values on tile coordinates
     merged = gdf.merge(
         df[
-            [x_col, y_col, value_col]
+            [x_col, y_col, 'missing_ratio']
             + ( ['outlier']+ard_metadata_list_cols+ard_metadata_mean_cols
                 if 'outlier' in df.columns
                 else []
@@ -65,7 +65,7 @@ def _get_grid_and_add_results(df, value_col='missing_ratio'):
 
 
 
-def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
+def _plot_missing_grid(df, vmax=1, title=None):
     """
     Generates a grid plot of missing data ratios across tiles.
     """
@@ -76,7 +76,7 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
     else:
         raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
 
-    pivot = df.pivot(index=y_col, columns=x_col, values=value_col)
+    pivot = df.pivot(index=y_col, columns=x_col, values='missing_ratio')
     pivot = pivot.sort_index(ascending=False)
     pivot = pivot.sort_index(axis=1)
 
@@ -135,7 +135,7 @@ def _plot_missing_grid(df, value_col='missing_ratio', vmax=1, title=None):
     ax.grid(which='minor', color='gray', linestyle='--', linewidth=0.5)
     ax.tick_params(which='minor', bottom=False, left=False)
 
-    fig.colorbar(cax, ax=ax, label=value_col)
+    fig.colorbar(cax, ax=ax, label='missing_ratio')
 
     if title:
         ax.set_title(title)
@@ -152,11 +152,7 @@ def _plot_and_save_summary(
     output_dir, 
     temp_dir,
     vmax=1,
-    value_col='missing_ratio',
     exclude_band=None,
-    id_col='dataset_id',
-    missing_col='total_missing',
-    variable_col='variable',
 ):
     """
     create and save plots for each product-time range combination
@@ -183,15 +179,12 @@ def _plot_and_save_summary(
             temp_dir=temp_dir,
             output_dir=output_dir,
             exclude_band=exclude_band,
-            id_col=id_col,
-            missing_col=missing_col,
-            variable_col=variable_col,
         )
 
         # separate quality band
         if exclude_band is not None:
-            exclude_rows = group_df[(group_df[variable_col] == exclude_band)]
-            group_df = group_df[group_df[variable_col] != exclude_band]
+            exclude_rows = group_df[(group_df['variable'] == exclude_band)]
+            group_df = group_df[group_df['variable'] != exclude_band]
         else:
             exclude_rows = pd.DataFrame()
 
@@ -205,7 +198,7 @@ def _plot_and_save_summary(
         
         # calculate mean missing across bands
         if 'outlier' in group_df.columns:
-            cols_to_include = [value_col, 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols
+            cols_to_include = ['missing_ratio', 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
                 names_cols_with_list=ard_metadata_list_cols,
@@ -214,10 +207,10 @@ def _plot_and_save_summary(
             mean_df = group_df.groupby([x_col, y_col], as_index=False).agg(agg_dict)[cols_to_include]
 
         else:
-            mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean() 
+            mean_df = group_df.groupby([x_col, y_col], as_index=False)['missing_ratio'].mean() 
 
         # generate GeoJSON output
-        grid = _get_grid_and_add_results(mean_df, value_col=value_col)
+        grid = _get_grid_and_add_results(mean_df)
 
         # save GeoJSON output
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
@@ -236,7 +229,7 @@ def _plot_and_save_summary(
         # generate figure
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}"
         log.info(f"Plotting mean missing ratio: {title}")
-        fig = _plot_missing_grid(mean_df, value_col=value_col, vmax=vmax, title=title)
+        fig = _plot_missing_grid(mean_df, vmax=vmax, title=title)
 
         safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
         temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
@@ -252,10 +245,10 @@ def _plot_and_save_summary(
         _write_output(temp_filepath,output_file_path)
 
         # plot if special band (e.g. quality band) has any missing values
-        if not exclude_rows.empty and not (exclude_rows[value_col] == 0).all():
+        if not exclude_rows.empty and not (exclude_rows['missing_ratio'] == 0).all():
             title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}"
             log.info(f"plotting quality band with missing data: {title}")
-            fig = _plot_missing_grid(exclude_rows, value_col=value_col, vmax=vmax, title=title)
+            fig = _plot_missing_grid(exclude_rows, vmax=vmax, title=title)
             safe_filename = f"{product}_{exclude_band}_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
             temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
             fig.savefig(temp_filepath)  # in temporary directory
