@@ -19,7 +19,16 @@ from config.constants import (
     all_times_folder_descriptor, 
     LS_C3_expanded_grid,
     ard_metadata_list_cols,
-    ard_metadata_mean_cols
+    ard_metadata_mean_cols,
+    x_col, y_col, path_col, row_col,
+    product_col, 
+    dataset_id_col,
+    variable_col,
+    missing_ratio_col,
+    time_start_col,
+    time_end_col,
+    outlier_col,
+    z_score_col,
 )
 
 logging.basicConfig(
@@ -35,12 +44,12 @@ def _get_grid_and_add_results(df):
     If outlier column is in df, it also adds an 'outlier' attribute.
     Returns a GeoDataFrame.
     """
-    if {'x', 'y'}.issubset(df.columns):
-        x_col, y_col = 'x', 'y'
-        ix_col, iy_col = 'ix', 'iy'
+    if {x_col, y_col}.issubset(df.columns):
+        x_col, y_col = x_col, y_col
+        ix_col, iy_col = 'ix', 'iy' # these are from the GeoJSON
         path_to_grid = LS_C3_expanded_grid
-    elif {'path', 'row'}.issubset(df.columns):
-        x_col, y_col = 'path', 'row'
+    elif {path_col, row_col}.issubset(df.columns):
+        x_col, y_col = path_col, row_col
         #ix_col, iy_col =
         #path_to_grid = 
     else:
@@ -51,9 +60,9 @@ def _get_grid_and_add_results(df):
     # merge grid with values on tile coordinates
     merged = gdf.merge(
         df[
-            [x_col, y_col, 'missing_ratio']
-            + ( ['outlier']+ard_metadata_list_cols+ard_metadata_mean_cols
-                if 'outlier' in df.columns
+            [x_col, y_col, missing_ratio_col]
+            + ( [outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
+                if outlier_col in df.columns
                 else []
             )
         ],
@@ -69,14 +78,14 @@ def _plot_missing_grid(df, vmax=1, title=None):
     """
     Generates a grid plot of missing data ratios across tiles.
     """
-    if {'x', 'y'}.issubset(df.columns):
-        x_col, y_col = 'x', 'y'
-    elif {'path', 'row'}.issubset(df.columns):
-        x_col, y_col = 'path', 'row'
+    if {x_col, y_col}.issubset(df.columns):
+        x_col, y_col = x_col, y_col
+    elif {path_col, row_col}.issubset(df.columns):
+        x_col, y_col = path_col, row_col
     else:
         raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
 
-    pivot = df.pivot(index=y_col, columns=x_col, values='missing_ratio')
+    pivot = df.pivot(index=y_col, columns=x_col, values=missing_ratio_col)
     pivot = pivot.sort_index(ascending=False)
     pivot = pivot.sort_index(axis=1)
 
@@ -101,8 +110,8 @@ def _plot_missing_grid(df, vmax=1, title=None):
     ax.imshow(overlay, cmap=gray_cmap, interpolation='none', aspect='auto')
 
     # if included outliers, add dots to indicate those
-    if 'outlier' in df.columns:
-        df_outliers = df['outlier']  
+    if outlier_col in df.columns:
+        df_outliers = df[[x_col, y_col, outlier_col]]
 
         for _, row in df_outliers.iterrows():
             x = row[x_col]
@@ -135,7 +144,7 @@ def _plot_missing_grid(df, vmax=1, title=None):
     ax.grid(which='minor', color='gray', linestyle='--', linewidth=0.5)
     ax.tick_params(which='minor', bottom=False, left=False)
 
-    fig.colorbar(cax, ax=ax, label='missing_ratio')
+    fig.colorbar(cax, ax=ax, label=missing_ratio_col)
 
     if title:
         ax.set_title(title)
@@ -168,7 +177,7 @@ def _plot_and_save_summary(
     output_dir, _ = _nodata_output_paths(product,all_times_folder_descriptor,output_dir)
 
     # group by product and time (ignore variable for now)
-    grouped = df.groupby(['product', 'time_start', 'time_end'])
+    grouped = df.groupby([product_col, time_start_col, time_end_col])
 
     for (product, t_start, t_end), group_df in grouped:
         log.info(f"processing product={product}, time={t_start} to {t_end}")
@@ -183,31 +192,31 @@ def _plot_and_save_summary(
 
         # separate quality band
         if exclude_band is not None:
-            exclude_rows = group_df[(group_df['variable'] == exclude_band)]
-            group_df = group_df[group_df['variable'] != exclude_band]
+            exclude_rows = group_df[(group_df[variable_col] == exclude_band)]
+            group_df = group_df[group_df[variable_col] != exclude_band]
         else:
             exclude_rows = pd.DataFrame()
 
         # determine tile columns
-        if {'x', 'y'}.issubset(group_df.columns):
-            x_col, y_col = 'x', 'y'
-        elif {'path', 'row'}.issubset(group_df.columns):
-            x_col, y_col = 'path', 'row'
+        if {x_col, y_col}.issubset(group_df.columns):
+            x_col, y_col = x_col, y_col
+        elif {path_col, row_col}.issubset(group_df.columns):
+            x_col, y_col = path_col, row_col
         else:
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
         
         # calculate mean missing across bands
         if 'outlier' in group_df.columns:
-            cols_to_include = [x_col, y_col]+['missing_ratio', 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols
+            cols_to_include = [x_col, y_col]+[missing_ratio_col, z_score_col,outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
                 names_cols_with_list=ard_metadata_list_cols,
-                name_outlier_col='outlier'
+                name_outlier_col=outlier_col
             )
             mean_df = group_df.groupby([x_col, y_col], as_index=False).agg(agg_dict)[cols_to_include]
 
         else:
-            mean_df = group_df.groupby([x_col, y_col], as_index=False)['missing_ratio'].mean() 
+            mean_df = group_df.groupby([x_col, y_col], as_index=False)[missing_ratio_col].mean() 
 
         # generate GeoJSON output
         grid = _get_grid_and_add_results(mean_df)
@@ -217,12 +226,12 @@ def _plot_and_save_summary(
         log.info(f"Creating GeoJSON mean missing ratio: {safe_filename}")
         
         geojson_temp_path = os.path.join(temp_dir, f"{safe_filename}.geojson")
-        grid.to_file(geojson_temp_path, driver="GeoJSON")
+        grid.to_file(geojson_temp_path, driver='GeoJSON')
 
         if _is_s3(output_dir):
             geojson_output_path = f"{output_dir}/plots/{safe_filename}.geojson"
         else:
-            geojson_output_path = os.path.join(output_dir, "plots", f"{safe_filename}.geojson")
+            geojson_output_path = os.path.join(output_dir, 'plots', f"{safe_filename}.geojson")
         _write_output(geojson_temp_path, geojson_output_path)
 
 
@@ -241,11 +250,11 @@ def _plot_and_save_summary(
         if _is_s3(output_dir):
             output_file_path = f"{output_dir}/plots/{safe_filename}.png"
         else:
-            output_file_path = os.path.join(output_dir, "plots", f"{safe_filename}.png")
+            output_file_path = os.path.join(output_dir, 'plots', f"{safe_filename}.png")
         _write_output(temp_filepath,output_file_path)
 
         # plot if special band (e.g. quality band) has any missing values
-        if not exclude_rows.empty and not (exclude_rows['missing_ratio'] == 0).all():
+        if not exclude_rows.empty and not (exclude_rows[missing_ratio_col] == 0).all():
             title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}"
             log.info(f"plotting quality band with missing data: {title}")
             fig = _plot_missing_grid(exclude_rows, vmax=vmax, title=title)
@@ -257,7 +266,7 @@ def _plot_and_save_summary(
             if _is_s3(output_dir):
                 output_file_path = f"{output_dir}/plots/{safe_filename}.png"
             else:
-                output_file_path = os.path.join(output_dir, "plots", f"{safe_filename}.png")
+                output_file_path = os.path.join(output_dir, 'plots', f"{safe_filename}.png")
             _write_output(temp_filepath,output_file_path)
 
 

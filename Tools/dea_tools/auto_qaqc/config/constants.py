@@ -19,6 +19,45 @@ LS_C3_expanded_grid = 'https://data.dea.ga.gov.au/derivative/ga_summary_grid_c3_
 ard_metadata_list_cols = ['gqa_mean_list','fmask_clear_list','fmask_cloud_list','fmask_water_list','fmask_cloud_shadow_list','fmask_snow_list']
 ard_metadata_mean_cols = ['gqa_mean_mean','fmask_clear_mean','fmask_cloud_mean','fmask_water_mean','fmask_cloud_shadow_mean','fmask_snow_mean'] # single value
 
+# columns names - this is useful if needed to change the names without editing multiple scripts
+# however, a name change should not change the logic of the content. 
+# E.g., 'time_start' could be changed to 'Start Time', but the column will still contain a date representing the start of the time range of interest
+product_col = 'product'
+dataset_id_col = 'dataset_id'
+variable_col = 'variable'
+nan_count_col = 'nan_count'
+nodata_value_col = 'nodata_value'
+nodata_count_col = 'nodata_count'
+total_missing_col = 'total_missing'
+total_pixels_col = 'total_pixels'
+missing_ratio_col = 'missing_ratio'
+year_start_col = 'year_start'
+year_end_col = 'year_end'
+time_start_col = 'time_start'
+time_end_col = 'time_end'
+x_col = 'x'
+y_col = 'y'
+path_col = 'path'
+row_col = 'row'
+outlier_col = 'outlier'
+median_missing_ratio_col = 'median_missing_ratio'
+mad_missing_ratio_col = 'mad_missing_ratio'
+z_score_col = 'z_score'
+ard_lineage_ids_col = 'ard_lineage_ids'
+gqa_mean_list_col = 'gqa_mean_list'
+gqa_mean_mean_col = 'gqa_mean_mean'
+fmask_clear_list_col = 'fmask_clear_list'
+fmask_clear_mean_col = 'fmask_clear_mean'
+fmask_cloud_list_col = 'fmask_cloud_list'
+fmask_cloud_mean_col = 'fmask_cloud_mean'
+fmask_water_list_col = 'fmask_water_list'
+fmask_water_mean_col = 'fmask_water_mean'
+fmask_cloud_shadow_list_col = 'fmask_cloud_shadow_list'
+fmask_cloud_shadow_mean_col = 'fmask_cloud_shadow_mean'
+fmask_snow_list_col = 'fmask_snow_list'
+fmask_snow_mean_col = 'fmask_snow_mean'
+
+
 # Landsat row/path tuples of scenes with only ocean in them
 rowpath_all_ocean = [
     (67,123),(67,122),(68,128),(68,97),(69,111),(70,112),(70,111),

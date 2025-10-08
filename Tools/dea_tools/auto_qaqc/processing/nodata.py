@@ -27,7 +27,35 @@ from utils.dc import _extract_spatial_index, _get_lineage_ard_ids
 from config.constants import (
     individual_times_folder_descriptor,
     all_times_folder_descriptor,
-    const_mad,
+    x_col, y_col, path_col, row_col,
+    product_col, 
+    dataset_id_col,
+    variable_col,
+    nan_count_col,
+    nodata_value_col,
+    nodata_count_col,
+    total_missing_col,
+    total_pixels_col,
+    missing_ratio_col,
+    year_start_col,
+    year_end_col,
+    time_start_col,
+    time_end_col,
+    outlier_col,
+    z_score_col,
+    ard_lineage_ids_col,
+    gqa_mean_list_col,
+    gqa_mean_mean_col,
+    fmask_clear_list_col,
+    fmask_clear_mean_col,
+    fmask_cloud_list_col,
+    fmask_cloud_mean_col,
+    fmask_water_list_col,
+    fmask_water_mean_col,
+    fmask_cloud_shadow_list_col,
+    fmask_cloud_shadow_mean_col,
+    fmask_snow_list_col,
+    fmask_snow_mean_col,
 )
 
 logging.basicConfig(
@@ -54,23 +82,23 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
     year_start, year_end, time_start, time_end = _get_start_end(time_range)
 
     base_columns = {
-        "product": str,
-        "dataset_id": str,
-        "variable": str,
-        "nan_count": int,
-        "nodata_value": float,
-        "nodata_count": int,
-        "total_missing": int,
-        "total_pixels": int,
-        "missing_ratio": float,
-        "year_start": int,
-        "year_end": int,
-        "time_start": str,
-        "time_end": str,
-        "x": int,
-        "y": int,
-        "path": int,
-        "row": int,
+        product_col: str,
+        dataset_id_col: str,
+        variable_col: str,
+        nan_count_col: int,
+        nodata_value_col: float,
+        nodata_count_col: int,
+        total_missing_col: int,
+        total_pixels_col: int,
+        missing_ratio_col: float,
+        year_start_col: int,
+        year_end_col: int,
+        time_start_col: str,
+        time_end_col: str,
+        x_col: int,
+        y_col: int,
+        path_col: int,
+        row_col: int,
     }
     df = pd.DataFrame({col: pd.Series(dtype=dt) for col, dt in base_columns.items()})
     
@@ -79,14 +107,14 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
 
         while True:  # while count <= 20:
             try:  # sometimes reading the datasets from S3 fails (probably too many requests)
-                if not df["dataset_id"].isin([str(ds.id)]).any():  # add dataset only if not already there
+                if not df[dataset_id_col].isin([str(ds.id)]).any():  # add dataset only if not already there
                     data = dc.load(datasets=[ds])
-                    ds_pos = _extract_spatial_index(ds)
+                    ds_pos = _extract_spatial_index(ds) # returns a dictionary
                     
-                    x = ds_pos.get("x", pd.NA)
-                    y = ds_pos.get("y", pd.NA)
-                    path = ds_pos.get("path", pd.NA)
-                    row = ds_pos.get("row", pd.NA)
+                    x = ds_pos.get(x_col, pd.NA) # get a key from the dictionary
+                    y = ds_pos.get(y_col, pd.NA)
+                    path = ds_pos.get(path_col, pd.NA)
+                    row = ds_pos.get(row_col, pd.NA)
 
                     for var in list(data.data_vars):  # iterate all the bands
                         arr = data[var]
@@ -107,23 +135,23 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
                         )
 
                         new_row = {
-                                    "product": product,
-                                    "dataset_id": str(ds.id),
-                                    "variable": var,
-                                    "nan_count": nan_count,
-                                    "nodata_value": nodata_value,
-                                    "nodata_count": nodata_count,
-                                    "total_missing": total_count,
-                                    "total_pixels": total_pixels,
-                                    "missing_ratio": missing_ratio,
-                                    "year_start": year_start,
-                                    "year_end": year_end,
-                                    "time_start": time_start,
-                                    "time_end": time_end,
-                                    "x": x,
-                                    "y": y,
-                                    "path": path,
-                                    "row": row,
+                                    product_col: product,
+                                    dataset_id_col: str(ds.id),
+                                    variable_col: var,
+                                    nan_count_col: nan_count,
+                                    nodata_value_col: nodata_value,
+                                    nodata_count_col: nodata_count,
+                                    total_missing_col: total_count,
+                                    total_pixels_col: total_pixels,
+                                    missing_ratio_col: missing_ratio,
+                                    year_start_col: year_start,
+                                    year_end_col: year_end,
+                                    time_start_col: time_start,
+                                    time_end_col: time_end,
+                                    x_col: x,
+                                    y_col: y,
+                                    path_col: path,
+                                    row_col: row,
                                 }
 
                         new_row_df = pd.DataFrame([{col: new_row.get(col, pd.NA) for col in df.columns}])
@@ -142,10 +170,10 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
                 log.info(f"Try n.{count} for accessing {product}, {time_range}, {idx}/{total_ds}...")
                 continue
 
-    if "x" in df.columns and "y" in df.columns:
-        df = df.sort_values(["x", "y"])
-    elif "path" in df.columns and "row" in df.columns:
-        df = df.sort_values(["path", "row"])
+    if x_col in df.columns and y_col in df.columns:
+        df = df.sort_values([x_col, y_col])
+    elif path_col in df.columns and row_col in df.columns:
+        df = df.sort_values([path_col, row_col])
 
     if save_temp == True: 
         # intermediary files (each individual time step) will be saved in temporary folder
@@ -194,10 +222,10 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
         # join all df from previous time steps
         df_all_prev = pd.concat(list_df, ignore_index=True)
     
-        if "x" in df_all_prev.columns and "y" in df_all_prev.columns:
-            group_cols = ["x", "y", "variable"]
-        elif "path" in df_all_prev.columns and "row" in df_all_prev.columns:
-            group_cols = ["path", "row", "variable"]
+        if x_col in df_all_prev.columns and y_col in df_all_prev.columns:
+            group_cols = [x_col, y_col, variable_col]
+        elif path_col in df_all_prev.columns and row_col in df_all_prev.columns:
+            group_cols = [path_col, row_col, variable_col]
     
         # compute median and mad per group
         stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad, include_groups=True).reset_index() # reset index to avoid nested index
@@ -207,7 +235,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
         # merge previous stats (median, MAD) into current df to calculate modified z-score
         df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
     
-        df_merged["z_score"] = df_merged.apply(
+        df_merged[z_score_col] = df_merged.apply(
             lambda row: _modified_z_score(row, df_all_prev, group_cols),
             axis=1 # apply functions to rows
         )
@@ -247,10 +275,10 @@ def _extract_gqa_and_fmask(df):
     snow_lists, snow_mean = [None]*n, [None]*n
 
     for idx, row in df.iterrows():
-        if row['outlier'] != 1:
+        if row[outlier_col] != 1:
             continue  # skip non-outliers
 
-        ids = row['ard_lineage_ids']
+        ids = row[ard_lineage_ids_col]
         gqa_vals, clear_vals, cloud_vals, water_vals, shadow_vals, snow_vals = [], [], [], [], [], []
 
         for i in ids:
@@ -278,18 +306,18 @@ def _extract_gqa_and_fmask(df):
         snow_mean[idx] = np.nanmean(snow_vals)
 
     return {
-        'gqa_mean_list': gqa_lists,
-        'gqa_mean_mean': gqa_mean,
-        'fmask_clear_list': clear_lists,
-        'fmask_clear_mean': clear_mean,
-        'fmask_cloud_list': cloud_lists,
-        'fmask_cloud_mean': cloud_mean,
-        'fmask_water_list': water_lists,
-        'fmask_water_mean': water_mean,
-        'fmask_cloud_shadow_list': shadow_lists,
-        'fmask_cloud_shadow_mean': shadow_mean,
-        'fmask_snow_list': snow_lists,
-        'fmask_snow_mean': snow_mean,
+        gqa_mean_list_col: gqa_lists,
+        gqa_mean_mean_col: gqa_mean,
+        fmask_clear_list_col: clear_lists,
+        fmask_clear_mean_col: clear_mean,
+        fmask_cloud_list_col: cloud_lists,
+        fmask_cloud_mean_col: cloud_mean,
+        fmask_water_list_col: water_lists,
+        fmask_water_mean_col: water_mean,
+        fmask_cloud_shadow_list_col: shadow_lists,
+        fmask_cloud_shadow_mean_col: shadow_mean,
+        fmask_snow_list_col: snow_lists,
+        fmask_snow_mean_col: snow_mean,
     }
 
 
@@ -342,22 +370,22 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     if z_score_threshold:
         # outlier column --> 1==outlier, 0==not outlier
         log.info('Find outliers')
-        joined['outlier'] = (joined['z_score'].abs() > z_score_threshold).astype(int)
+        joined[outlier_col] = (joined[z_score_col].abs() > z_score_threshold).astype(int)
 
         # extract metadata from upstream ARD scenes if outlier detected 
         log.info('Adding lineage ARD metadata')
         # get IDs of lineage ARD scenes
-        joined['ard_lineage_ids'] = joined.apply(
+        joined[ard_lineage_ids_col] = joined.apply(
             lambda row: _get_lineage_ard_ids(
-                deriv_tile_id=row['dataset_id'],
+                deriv_tile_id=row[dataset_id_col],
                 ard_products=lineage_ard_products,
-                start_date=row['time_start'], 
-                end_date=row['time_end']
+                start_date=row[time_start_col], 
+                end_date=row[time_end_col]
             ),
             axis=1
         )
         # get how many these ARD scenes are 
-        joined['ard_lineage_count'] = joined['ard_lineage_ids'].apply(len)
+        joined[ard_lineage_count_col] = joined[ard_lineage_ids_col].apply(len)
         
         # get gqa and fmask of lineage ARD
         extra_cols = _extract_gqa_and_fmask(joined)
@@ -365,10 +393,10 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
             joined[col] = values
 
     # sort df 
-    if 'x' in joined.columns and 'y' in joined.columns:
-        joined = joined.sort_values(['variable', 'x', 'y'])
-    elif 'path' in joined.columns and 'row' in joined.columns:
-        joined = joined.sort_values(['variable', 'path', 'row'])
+    if x_col in joined.columns and y_col in joined.columns:
+        joined = joined.sort_values([variable_col, x_col, y_col])
+    elif path_col in joined.columns and row_col in joined.columns:
+        joined = joined.sort_values([variable_col, path_col, row_col])
 
     # save in temp dir
     output_file = f'all-times-no-data-count-{product}.csv'
@@ -397,31 +425,31 @@ def _nodata_same_for_all_bands(
     log = logging.getLogger(__name__)
 
     # check exclude_band exists in 'variable'
-    if exclude_band is not None and exclude_band not in df['variable'].unique():
-        raise ValueError(f"Exclude_band '{exclude_band}' not found in column '{'variable'}'")
+    if exclude_band is not None and exclude_band not in df[variable_col].unique():
+        raise ValueError(f"Exclude_band '{exclude_band}' not found in column '{variable_col}'")
 
     if exclude_band:
-        non_excluded = df[df['variable'] != exclude_band]
-        excluded = df[df['variable'] == exclude_band]
+        non_excluded = df[df[variable_col] != exclude_band]
+        excluded = df[df[variable_col] == exclude_band]
 
         non_excluded_consistent = (
-            non_excluded.groupby('dataset_id')['total_missing']
+            non_excluded.groupby(dataset_id_col)[total_missing_col]
             .nunique()
             .eq(1)
         )
 
-        excluded_consistent = excluded.groupby('dataset_id')['total_missing'] \
+        excluded_consistent = excluded.groupby(dataset_id_col)[total_missing_col] \
                               .first() \
                               .eq(0) # there shouldn't be any nodata in quality-related bands
 
-        all_ids = df['dataset_id'].unique()
+        all_ids = df[dataset_id_col].unique()
         result_df = pd.DataFrame(index=all_ids)
         result_df['non_excluded_consistent'] = non_excluded_consistent.reindex(all_ids)\
             .astype('boolean').fillna(False).astype(bool)
         result_df['excluded_consistent'] = excluded_consistent.reindex(all_ids)\
             .astype('boolean').fillna(False).astype(bool)
     else:
-        result_df = df.groupby('dataset_id')['total_missing'].nunique().eq(1)
+        result_df = df.groupby(dataset_id_col)[total_missing_col].nunique().eq(1)
         result_df = result_df.to_frame('non_excluded_consistent')
         result_df['excluded_consistent'] = True
 
@@ -431,9 +459,9 @@ def _nodata_same_for_all_bands(
         return True
     else:
         log.info('Some datasets have different number of no-data pixels across their bands, check output csv for more information')
-        failed_rows = df[df['dataset_id'].isin(failed_ids)]
-        product = failed_rows['product'].iloc[0]
-        t_start, t_end = failed_rows['time_start'].iloc[0].replace('/',''), failed_rows['time_end'].iloc[0].replace('/','')
+        failed_rows = df[df[dataset_id_col].isin(failed_ids)]
+        product = failed_rows[product_col].iloc[0]
+        t_start, t_end = failed_rows[time_start_col].iloc[0].replace('/',''), failed_rows[time_end_col].iloc[0].replace('/','')
         filename = f"{product}_{t_start}_{t_end}_nodata_consistency_issues.csv"
         temp_filepath = os.path.join(temp_dir,filename)
         failed_rows.to_csv(temp_filepath, index=False)
