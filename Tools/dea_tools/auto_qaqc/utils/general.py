@@ -6,6 +6,7 @@ General utility functions for auto QA/QC module
 from datetime import datetime
 import warnings
 import logging
+import pandas as pd
 
 
 def _get_start_end(time_range):
@@ -127,9 +128,9 @@ def _aggregate_df(df, names_cols_with_list, name_outlier_col):
 
     for col in df.columns:
         if col in names_cols_with_list:
-            agg_dict[col] = lambda x: [i for sublist in x for i in sublist]
+            agg_dict[col] = lambda x: [i for sublist in x if sublist is not None and not pd.isna(sublist) for i in sublist]
         elif col == name_outlier_col:
-            agg_dict[col] = lambda x: int(round(x.mean()))
+            agg_dict[col] = lambda x: int(round(x.mean(skipna=True)))
         else:
             agg_dict[col] = 'mean'
 
