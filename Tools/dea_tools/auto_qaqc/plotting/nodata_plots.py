@@ -204,13 +204,14 @@ def _plot_and_save_summary(
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
         
         # calculate mean missing across bands
-        if 'outlier' in group_df.columns:            
+        if 'outlier' in group_df.columns:
+            cols_to_include = [value_col, 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols
             agg_dict = _aggregate_df(
-                group_df,
+                group_df[cols_to_include],
                 names_cols_with_list=ard_metadata_list_cols,
                 name_outlier_col='outlier'
             )
-            mean_df = group_df.groupby([x_col, y_col], as_index=False).agg(agg_dict)[[value_col, 'z_score','outlier']+ard_metadata_list_cols+ard_metadata_mean_cols]
+            mean_df = group_df.groupby([x_col, y_col], as_index=False).agg(agg_dict)[cols_to_include]
 
         else:
             mean_df = group_df.groupby([x_col, y_col], as_index=False)[value_col].mean() 
