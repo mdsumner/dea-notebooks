@@ -29,6 +29,9 @@ from config.constants import (
     time_end_col,
     outlier_col,
     z_score_col,
+    median_missing_ratio_col,
+    mad_missing_ratio_col,
+    past_missing_ratio_col,
 )
 
 logging.basicConfig(
@@ -61,14 +64,23 @@ def _get_grid_and_add_results(df):
     merged = gdf.merge(
         df[
             [x_tile_col, y_tile_col, missing_ratio_col]
-            + ( [outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
+            + (
+                [
+                    outlier_col,
+                    past_missing_ratio_col,
+                    median_missing_ratio_col,
+                    mad_missing_ratio_col,
+                    z_score_col,
+                ]
+                + ard_metadata_list_cols
+                + ard_metadata_mean_cols
                 if outlier_col in df.columns
                 else []
             )
         ],
         left_on=[ix_col, iy_col],
         right_on=[x_tile_col, y_tile_col],
-        how='left',
+        how="left",
     )
     return merged
 
