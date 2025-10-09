@@ -44,6 +44,7 @@ from config.constants import (
     outlier_col,
     z_score_col,
     ard_lineage_ids_col,
+    ard_lineage_count_col,
     gqa_mean_list_col,
     gqa_mean_mean_col,
     fmask_clear_list_col,
