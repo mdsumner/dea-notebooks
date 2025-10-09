@@ -111,7 +111,7 @@ def _plot_missing_grid(df, vmax=1, title=None):
 
     # if included outliers, add dots to indicate those
     if outlier_col in df.columns:
-        df_outliers = df[[x_tile_col, y_tile_col, outlier_col]]
+        df_outliers = df.loc[df[outlier_col]==1, [x_tile_col, y_tile_col, outlier_col]]
 
         for _, row in df_outliers.iterrows():
             x = row[x_tile_col]
