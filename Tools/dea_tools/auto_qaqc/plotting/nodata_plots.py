@@ -61,6 +61,7 @@ def _get_grid_and_add_results(df):
     gdf = gpd.read_file(path_to_grid)
 
     # merge grid with values on tile coordinates
+    # this part decides what columns are included in ouptu GeoJSON
     merged = gdf.merge(
         df[
             [x_tile_col, y_tile_col, missing_ratio_col]

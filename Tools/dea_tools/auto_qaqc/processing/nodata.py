@@ -82,6 +82,7 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
 
     year_start, year_end, time_start, time_end = _get_start_end(time_range)
 
+    # define the columns of output df, more columns will be added (e.g. outliers if required)
     base_columns = {
         product_col: str,
         dataset_id_col: str,
@@ -228,14 +229,16 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
         elif path_col in df_all_prev.columns and row_col in df_all_prev.columns:
             group_cols = [path_col, row_col, variable_col]
     
-        # compute median and mad per group
+        # compute median and mad per group, the function applied below returns a series including median and MAD of missing data pixels for previous years, 
+        # and include also the list of number of missing data pixels in each previous year considered
         stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad, include_groups=True).reset_index() # reset index to avoid nested index
     
         df_current = _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=False)
     
         # merge previous stats (median, MAD) into current df to calculate modified z-score
         df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
-    
+
+        # add modified z score to columns
         df_merged[z_score_col] = df_merged.apply(
             lambda row: _modified_z_score(row, df_all_prev, group_cols),
             axis=1 # apply functions to rows
@@ -371,6 +374,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     if z_score_threshold:
         # outlier column --> 1==outlier, 0==not outlier
         log.info('Find outliers')
+        # create outlier column
         joined[outlier_col] = (joined[z_score_col].abs() > z_score_threshold).astype(int)
 
         # extract metadata from upstream ARD scenes if outlier detected 
@@ -388,7 +392,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         # get how many these ARD scenes are 
         joined[ard_lineage_count_col] = joined[ard_lineage_ids_col].apply(len)
         
-        # get gqa and fmask of lineage ARD
+        # get gqa and fmask of lineage ARD and add to columns
         extra_cols = _extract_gqa_and_fmask(joined)
         for col, values in extra_cols.items():
             joined[col] = values
