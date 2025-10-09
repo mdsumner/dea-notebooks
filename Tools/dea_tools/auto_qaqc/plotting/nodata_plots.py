@@ -220,11 +220,24 @@ def _plot_and_save_summary(
         
         # calculate mean missing across bands
         if outlier_col in group_df.columns:
-            cols_to_include = [x_tile_col, y_tile_col]+[missing_ratio_col, z_score_col,outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
+            cols_to_include = (
+                [
+                    x_tile_col,
+                    y_tile_col,
+                    missing_ratio_col,
+                    z_score_col,
+                    outlier_col,
+                    past_missing_ratio_col,
+                    median_missing_ratio_col,
+                    mad_missing_ratio_col,
+                ]
+                + ard_metadata_list_cols
+                + ard_metadata_mean_cols
+            )
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
                 names_cols_with_list=ard_metadata_list_cols,
-                name_outlier_col=outlier_col
+                name_outlier_col=outlier_col,
             )
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False).agg(agg_dict)[cols_to_include]
 
