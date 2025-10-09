@@ -206,7 +206,7 @@ def _plot_and_save_summary(
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
         
         # calculate mean missing across bands
-        if 'outlier' in group_df.columns:
+        if outlier_col in group_df.columns:
             cols_to_include = [x_col, y_col]+[missing_ratio_col, z_score_col,outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],

@@ -11,6 +11,10 @@ import numpy as np
 
 from utils.general import _get_start_end, _get_dataset_centre
 
+from config.constants import (
+    x_col, y_col, path_col, row_col,
+)
+
 # global datacube connection
 DC = None
 def _get_dc():
@@ -28,12 +32,12 @@ def _extract_spatial_index(ds):
     if 'x' in region_code and 'y' in region_code:
         x = int(region_code[1:3])
         y = int(region_code[-2:])
-        return {'x': x, 'y': y}
+        return {x_col: x, y_col: y}
     else:
         props = ds.metadata_doc.get('properties', {})
         path = int(props.get('landsat:wrs_path'))
         row = int(props.get('landsat:wrs_row'))
-        return {'path': path, 'row': row}
+        return {path_col: path, row_col: row}
 
 
 
@@ -109,7 +113,7 @@ def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, start_date=None, end_
         crs = metadata_doc['crs']
         
         lineage = _select_scenes(ard_products, start_date, end_date, x=centre_x, y=centre_y, crs=crs)
-        ard_lineage_ids = list(map(lambda x: x.metadata_doc.get("id"), lineage))
+        ard_lineage_ids = list(map(lambda x: x.metadata_doc.get('id'), lineage))
     else:
         # automaticlaly retrive lineage
         # recursively walk upstream until ARD datasets found

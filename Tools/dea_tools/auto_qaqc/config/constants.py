@@ -19,7 +19,7 @@ LS_C3_expanded_grid = 'https://data.dea.ga.gov.au/derivative/ga_summary_grid_c3_
 ard_metadata_list_cols = ['gqa_mean_list','fmask_clear_list','fmask_cloud_list','fmask_water_list','fmask_cloud_shadow_list','fmask_snow_list']
 ard_metadata_mean_cols = ['gqa_mean_mean','fmask_clear_mean','fmask_cloud_mean','fmask_water_mean','fmask_cloud_shadow_mean','fmask_snow_mean'] # single value
 
-# columns names - this is useful if needed to change the names without editing multiple scripts
+# columns names (for nodata pipeline) - this is useful if needed to change the names without editing multiple scripts
 # however, a name change should not change the logic of the content. 
 # E.g., 'time_start' could be changed to 'Start Time', but the column will still contain a date representing the start of the time range of interest
 product_col = 'product'
