@@ -45,11 +45,11 @@ def _get_grid_and_add_results(df):
     Returns a GeoDataFrame.
     """
     if {x_col, y_col}.issubset(df.columns):
-        x_col, y_col = x_col, y_col
+        x_tile_col, y_tile_col = x_col, y_col
         ix_col, iy_col = 'ix', 'iy' # these are from the GeoJSON
         path_to_grid = LS_C3_expanded_grid
     elif {path_col, row_col}.issubset(df.columns):
-        x_col, y_col = path_col, row_col
+        x_tile_col, y_tile_col = path_col, row_col
         #ix_col, iy_col =
         #path_to_grid = 
     else:
@@ -60,14 +60,14 @@ def _get_grid_and_add_results(df):
     # merge grid with values on tile coordinates
     merged = gdf.merge(
         df[
-            [x_col, y_col, missing_ratio_col]
+            [x_tile_col, y_tile_col, missing_ratio_col]
             + ( [outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
                 if outlier_col in df.columns
                 else []
             )
         ],
         left_on=[ix_col, iy_col],
-        right_on=[x_col, y_col],
+        right_on=[x_tile_col, y_tile_col],
         how='left',
     )
     return merged
@@ -79,13 +79,13 @@ def _plot_missing_grid(df, vmax=1, title=None):
     Generates a grid plot of missing data ratios across tiles.
     """
     if {x_col, y_col}.issubset(df.columns):
-        x_col, y_col = x_col, y_col
+        x_tile_col, y_tile_col = x_col, y_col
     elif {path_col, row_col}.issubset(df.columns):
-        x_col, y_col = path_col, row_col
+        x_tile_col, y_tile_col = path_col, row_col
     else:
         raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
 
-    pivot = df.pivot(index=y_col, columns=x_col, values=missing_ratio_col)
+    pivot = df.pivot(index=y_tile_col, columns=x_tile_col, values=missing_ratio_col)
     pivot = pivot.sort_index(ascending=False)
     pivot = pivot.sort_index(axis=1)
 
@@ -111,11 +111,11 @@ def _plot_missing_grid(df, vmax=1, title=None):
 
     # if included outliers, add dots to indicate those
     if outlier_col in df.columns:
-        df_outliers = df[[x_col, y_col, outlier_col]]
+        df_outliers = df[[x_tile_col, y_tile_col, outlier_col]]
 
         for _, row in df_outliers.iterrows():
-            x = row[x_col]
-            y = row[y_col]
+            x = row[x_tile_col]
+            y = row[y_tile_col]
             # find column and row indices of outlier tile
             if x in pivot.columns and y in pivot.index:
                 x_idx = pivot.columns.get_loc(x)
@@ -130,8 +130,8 @@ def _plot_missing_grid(df, vmax=1, title=None):
                 )
 
 
-    ax.set_xlabel(x_col)
-    ax.set_ylabel(y_col)
+    ax.set_xlabel(x_tile_col)
+    ax.set_ylabel(y_tile_col)
     ax.set_xticks(np.arange(len(pivot.columns)))
     ax.set_yticks(np.arange(len(pivot.index)))
     ax.set_xticklabels(pivot.columns)
@@ -199,24 +199,24 @@ def _plot_and_save_summary(
 
         # determine tile columns
         if {x_col, y_col}.issubset(group_df.columns):
-            x_col, y_col = x_col, y_col
+            x_tile_col, y_tile_col = x_col, y_col
         elif {path_col, row_col}.issubset(group_df.columns):
-            x_col, y_col = path_col, row_col
+            x_tile_col, y_tile_col = path_col, row_col
         else:
             raise ValueError('Could not determine tile columns (expected x/y or path/row)')
         
         # calculate mean missing across bands
         if outlier_col in group_df.columns:
-            cols_to_include = [x_col, y_col]+[missing_ratio_col, z_score_col,outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
+            cols_to_include = [x_tile_col, y_tile_col]+[missing_ratio_col, z_score_col,outlier_col]+ard_metadata_list_cols+ard_metadata_mean_cols
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
                 names_cols_with_list=ard_metadata_list_cols,
                 name_outlier_col=outlier_col
             )
-            mean_df = group_df.groupby([x_col, y_col], as_index=False).agg(agg_dict)[cols_to_include]
+            mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False).agg(agg_dict)[cols_to_include]
 
         else:
-            mean_df = group_df.groupby([x_col, y_col], as_index=False)[missing_ratio_col].mean() 
+            mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False)[missing_ratio_col].mean() 
 
         # generate GeoJSON output
         grid = _get_grid_and_add_results(mean_df)
