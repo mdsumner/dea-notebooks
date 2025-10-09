@@ -129,10 +129,8 @@ def _aggregate_df(df, names_cols_with_list, name_outlier_col):
     for col in df.columns:
         if col in names_cols_with_list:
             agg_dict[col] = lambda x: [
-                i for sublist in x
-                if isinstance(sublist, list)
-                for i in sublist
-                if i is not None and not pd.isna(i)
+                i for sublist in x if isinstance(sublist, list)
+                for i in sublist if i is not None and not pd.isna(i)
             ]
         elif col == name_outlier_col:
             agg_dict[col] = lambda x: int(round(x.mean(skipna=True)))

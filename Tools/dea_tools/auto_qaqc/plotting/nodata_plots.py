@@ -234,6 +234,10 @@ def _plot_and_save_summary(
                 + ard_metadata_list_cols
                 + ard_metadata_mean_cols
             )
+
+            # force columns to numeric format to avoid dtype errors
+            group_df[cols_to_include] = group_df[cols_to_include].apply(pd.to_numeric).astype(float)
+            
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
                 names_cols_with_list=ard_metadata_list_cols,
@@ -242,6 +246,9 @@ def _plot_and_save_summary(
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False).agg(agg_dict)[cols_to_include]
 
         else:
+            # force columns to numeric format to avoid dtype errors
+            group_df[missing_ratio_col] = pd.to_numeric(group_df[missing_ratio_col]).astype(float)
+            
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False)[missing_ratio_col].mean() 
 
         # generate GeoJSON output
