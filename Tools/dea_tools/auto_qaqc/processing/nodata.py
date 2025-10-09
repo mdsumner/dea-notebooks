@@ -302,12 +302,21 @@ def _extract_gqa_and_fmask(df):
         shadow_lists[idx] = shadow_vals
         snow_lists[idx] = snow_vals
 
+        # convert to floats, to avoid dtype error
+        gqa_vals = np.array(gqa_vals, dtype='float64')
+        clear_vals = np.array(clear_vals, dtype='float64')
+        cloud_vals = np.array(cloud_vals, dtype='float64')
+        water_vals = np.array(water_vals, dtype='float64')
+        shadow_vals = np.array(shadow_vals, dtype='float64')
+        snow_vals = np.array(snow_vals, dtype='float64')
+
+        # add mean values
         gqa_mean[idx] = np.nanmean(gqa_vals)
-        clear_mean[idx] = np.nanmean(clear_vals)
-        cloud_mean[idx] = np.nanmean(cloud_vals)
-        water_mean[idx] = np.nanmean(water_vals)
-        shadow_mean[idx] = np.nanmean(shadow_vals)
-        snow_mean[idx] = np.nanmean(snow_vals)
+        clear_mean[idx] = np.nanmean(clear_vals)  
+        cloud_mean[idx] = np.nanmean(cloud_vals)  
+        water_mean[idx] = np.nanmean(water_vals)  
+        shadow_mean[idx] = np.nanmean(shadow_vals)  
+        snow_mean[idx] = np.nanmean(snow_vals)  
 
     return {
         gqa_mean_list_col: gqa_lists,
