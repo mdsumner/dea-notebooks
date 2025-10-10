@@ -131,7 +131,6 @@ def _aggregate_df(df, names_cols_with_list, name_outlier_col):
         if col not in names_cols_with_list:
             df[col] = pd.to_numeric(df[col])
 
-
     for col in df.columns:
         if col in names_cols_with_list:
             agg_dict[col] = lambda x: [

@@ -236,7 +236,7 @@ def _plot_and_save_summary(
             )
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
-                names_cols_with_list=ard_metadata_list_cols,
+                names_cols_with_list=ard_metadata_list_cols+[past_missing_ratio_col],
                 name_outlier_col=outlier_col,
             )
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False).agg(agg_dict)[cols_to_include]
