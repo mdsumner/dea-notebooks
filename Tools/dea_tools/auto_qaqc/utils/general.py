@@ -118,25 +118,23 @@ def _get_dataset_centre(shape, transform):
 
 
 
-def _aggregate_df(df, names_cols_with_list, name_outlier_col):
+def _aggregate_df(group_df, names_cols_with_list, name_outlier_col):
     """
-    Aggregates a dataframe using the mean, except for columns containing lists,
-    which are joined instead. Outlier column is rounded to 0 or 1
+    Aggregates a dataframe using the mean, except for columns containing lists.
+    The column with lists contain lineage information, which is the same for all bands in a group_df, so only first list of one band is taken.
+    Outlier column is rounded to 0 or 1
     """
     
     agg_dict = {}
 
     # force conversion of non-list columns to numeric, to avoid possible dtype errors
-    for col in df.columns:
+    for col in group_df.columns:
         if col not in names_cols_with_list:
-            df[col] = pd.to_numeric(df[col])
+            group_df[col] = pd.to_numeric(group_df[col])
 
-    for col in df.columns:
+    for col in group_df.columns:
         if col in names_cols_with_list:
-            agg_dict[col] = lambda x: [
-                i for sublist in x if isinstance(sublist, list)
-                for i in sublist if i is not None and not pd.isna(i)
-            ]
+            agg_dict[col] = 'first'
         elif col == name_outlier_col:
             agg_dict[col] = lambda x: int(round(x.mean(skipna=True)))
         else:
