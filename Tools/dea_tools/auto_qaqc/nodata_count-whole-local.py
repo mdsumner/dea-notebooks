@@ -12,11 +12,6 @@ Key Features:
 - Count missing data pixels within tiles for each product, band, and time period.
 - Specific time periods can be defined, otherwise all available time periods are included.
 - Process time steps in parallel, and tiles within time steps in series.
-- Saves intermediate CSV outputs in a temporary folder.
-- Saves final CSV output summarising a product missing data for every tile and time step.
-- Visualises missing data distributions using spatial grid plots, saved as .png files.
-  The figures show a mean of missing data across all bands of a product for each time step.
-- Exports vector file represeting tile grid containing output of missing-data analysis.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output average figures. It still checks these bands for unexpected missing values.
 - Supports detection of problematic tiles using the modified z-score:
@@ -27,6 +22,11 @@ Key Features:
    Outlier tiles are marked in the output figure with a dot symbol overlay.
   *If a tile is identified to be an outlier, its lineage ARD scenes number and metadata are extracted.
    ARD lineage is retrived automatically, unless a specific ARD product is provided.
+- Saves intermediate CSV outputs in a temporary folder.
+- Saves final CSV output summarising a product missing data for every tile and time step.
+- Visualises missing data distributions using spatial grid plots, saved as .png files.
+  The figures show a mean of missing data across all bands of a product for each time step.
+- Exports vector file (GeoJSON) representing tile grid containing missing data ratio, outlier flag, and lineage metadata.
 - Work for local output destinations.
 
 Output Structure:
