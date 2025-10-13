@@ -244,7 +244,7 @@ def _plot_and_save_summary(
         log.info(f"Creating GeoJSON mean missing ratio: {safe_filename}")
         geojson_temp_path = os.path.join(temp_dir, f"mean_missing_{safe_filename}.geojson")
         
-        _get_grid_and_add_results(mean_df).to_file(geojson_temp, driver='GeoJSON') # create and save figure
+        _get_grid_and_add_results(mean_df).to_file(geojson_temp_path, driver='GeoJSON') # create and save figure
 
         geojson_output_path = f"{output_dir}/plots/mean_missing_{safe_filename}.geojson" if _is_s3(output_dir) else os.path.join(output_dir, 'plots', f"mean_missing_{safe_filename}.geojson")
         _write_output(geojson_temp_path, geojson_output_path) # save in final destination

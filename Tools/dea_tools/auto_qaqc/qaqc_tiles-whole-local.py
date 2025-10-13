@@ -220,6 +220,7 @@ def process_product(
         # Use auto-generated default ranges if none provided
         time_ranges = _generate_time_ranges(product)
 
+    
     with tempfile.TemporaryDirectory() as temp_dir:
 
         all_time_ranges = None
@@ -227,7 +228,7 @@ def process_product(
         if z_score_threshold:
             all_time_ranges = _generate_time_ranges(product)
             z_scores = True
-            
+
         with Pool(processes=n_processes) as pool:
             pool.starmap(
                 _process_product_one_time_range, [(product, time_range, temp_dir, all_time_ranges, z_scores) for time_range in time_ranges] 
@@ -252,7 +253,7 @@ def process_product(
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
         )
-        
+
 
 if __name__ == "__main__":
     process_product()
