@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import logging
+import matplotlib.pyplot as plt
 from urllib.parse import urlparse
 
 
@@ -93,3 +94,22 @@ def _write_output(temp_output_path,final_output_path):
         shutil.copy(temp_output_path, final_output_path)
 
     log.info(f"... Done!")
+
+
+
+
+def _save_plot(fig, filename, output_dir, temp_dir):
+    """Save figure to temp and move to correct final path (S3 or local)."""
+    temp_path = os.path.join(temp_dir, filename)
+    fig.savefig(temp_path)
+    plt.close(fig)
+
+    # Handle S3 vs local explicitly
+    if _is_s3(output_dir):
+        final_path = f"{output_dir}/plots/{filename}"
+    else:
+        final_path = os.path.join(output_dir, 'plots', filename)
+
+    _write_output(temp_path, final_path)
+
+

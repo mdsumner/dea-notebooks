@@ -441,40 +441,48 @@ def _nodata_same_for_all_bands(
     """
     log = logging.getLogger(__name__)
 
-    # check exclude_band exists in 'variable'
+    # check exclude_band exists in the column that lists all dataset variables
     if exclude_band is not None and exclude_band not in df[variable_col].unique():
         raise ValueError(f"Exclude_band '{exclude_band}' not found in column '{variable_col}'")
 
-    if exclude_band:
-        non_excluded = df[df[variable_col] != exclude_band]
-        excluded = df[df[variable_col] == exclude_band]
+    all_ids = df[dataset_id_col].unique() # get all IDs of the datasets (tiles)
 
+    if exclude_band: # if the input include a band to treat independently from the rest
+        non_excluded = df[df[variable_col] != exclude_band] # select all rows except the ones with variable/band to exclude
+        excluded = df[df[variable_col] == exclude_band] # select only the rows with the band to consider independently
+
+        # check that all "normal" bands have same amount of no-data pixels (e.g. check that red, green, blue, NIR, etc  ave same amount of missing data)
         non_excluded_consistent = (
             non_excluded.groupby(dataset_id_col)[total_missing_col]
-            .nunique()
-            .eq(1)
+            .nunique() # take the unique no-data pixels counts
+            .eq(1) # check that there is only one unique number (i.e., all bands have same number of nodata pixels)
         )
 
-        excluded_consistent = excluded.groupby(dataset_id_col)[total_missing_col] \
-                              .first() \
-                              .eq(0) # there shouldn't be any nodata in quality-related bands
+        excluded_consistent = (
+            excluded.groupby(dataset_id_col)[total_missing_col]
+            .first()
+            .eq(0) # there shouldn't be any nodata in quality-related bands, return True if no-data count is zero
+        )
 
-        all_ids = df[dataset_id_col].unique()
-        result_df = pd.DataFrame(index=all_ids)
-        result_df['non_excluded_consistent'] = non_excluded_consistent.reindex(all_ids)\
-            .astype('boolean').fillna(False).astype(bool)
-        result_df['excluded_consistent'] = excluded_consistent.reindex(all_ids)\
-            .astype('boolean').fillna(False).astype(bool)
+        result_df = pd.DataFrame({
+            'non_excluded_consistent': non_excluded_consistent.reindex(all_ids, fill_value=False), # True if all non-excluded bands have same no-data count
+            'excluded_consistent': excluded_consistent.reindex(all_ids, fill_value=False) # True if excluded band has zero no-data
+        })
+        
     else:
-        result_df = df.groupby(dataset_id_col)[total_missing_col].nunique().eq(1)
-        result_df = result_df.to_frame('non_excluded_consistent')
-        result_df['excluded_consistent'] = True
+        result_df = pd.DataFrame({
+            'non_excluded_consistent': df.groupby(dataset_id_col)[total_missing_col].nunique().eq(1),
+            'excluded_consistent': True # assign all True, basically skip the excluded band analysis
+        })
 
-    failed_ids = result_df[~(result_df['non_excluded_consistent'] & result_df['excluded_consistent'])].index
+    
+    # IDs where either consistency check fails: (non-excluded bands have equal counts) AND (excluded has no missing data) must both hold
+    failed_ids = result_df[~(result_df.all(axis=1))].index
 
     if failed_ids.empty:
-        return True
-    else:
+        return True # all good
+        
+    else: # the rows where the check fails are extracted and saved as a CSV
         log.info('Some datasets have different number of no-data pixels across their bands, check output csv for more information')
         failed_rows = df[df[dataset_id_col].isin(failed_ids)]
         product = failed_rows[product_col].iloc[0]

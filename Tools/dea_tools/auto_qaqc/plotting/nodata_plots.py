@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
 import logging
 
-from utils.io import _is_s3, _nodata_output_paths, _write_output
+from utils.io import _is_s3, _nodata_output_paths, _write_output, _save_plot
 from utils.general import _aggregate_df
 from processing.nodata import _nodata_same_for_all_bands
 
@@ -179,12 +179,10 @@ def _plot_and_save_summary(
     exclude_band=None,
 ):
     """
-    create and save plots for each product-time range combination
-    average missing ratio across all non-quality bands
-    still check for inconsistent nodata counts across bands and output warning csv if needed
-    quality bands such as 'qa' for FCP and 'count' for geoMAD are excluded except if there are missing data,
-    as we don't expect any missing data in those bands.
-    Outputs are .png figure and GeoJSON vector file.
+    Create and save plots for each product-time range combination:
+    - Mean missing ratio across main bands
+    - Optional plot for excluded band if it has missing data (e.g., quality bands such as 'qa' for FCP and 'count' for geoMAD are excluded except if there are missing data)
+    Outputs: PNG figure and GeoJSON file.
     """
     log = logging.getLogger(__name__)
 
@@ -198,19 +196,11 @@ def _plot_and_save_summary(
         log.info(f"processing product={product}, time={t_start} to {t_end}")
 
         # check for consistency and trigger csv output if inconsistent
-        _nodata_same_for_all_bands(
-            df=group_df,
-            temp_dir=temp_dir,
-            output_dir=output_dir,
-            exclude_band=exclude_band,
-        )
+        _nodata_same_for_all_bands(group_df, temp_dir, output_dir, exclude_band)
 
-        # separate quality band
-        if exclude_band is not None:
-            exclude_rows = group_df[(group_df[variable_col] == exclude_band)]
-            group_df = group_df[group_df[variable_col] != exclude_band]
-        else:
-            exclude_rows = pd.DataFrame()
+        # separate quality band if provided
+        exclude_rows = group_df[group_df[variable_col] == exclude_band] if exclude_band else pd.DataFrame()
+        group_df = group_df[group_df[variable_col] != exclude_band] if exclude_band else group_df
 
         # determine tile columns
         if {x_col, y_col}.issubset(group_df.columns):
@@ -247,56 +237,28 @@ def _plot_and_save_summary(
         else:
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False)[missing_ratio_col].mean() 
 
-        # generate GeoJSON output
-        grid = _get_grid_and_add_results(mean_df)
+        # outputs
+        safe_filename = f"{product}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
 
-        # save GeoJSON output
-        safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
+        # generate GeoJSON
         log.info(f"Creating GeoJSON mean missing ratio: {safe_filename}")
+        geojson_temp_path = os.path.join(temp_dir, f"mean_missing_{safe_filename}.geojson")
         
-        geojson_temp_path = os.path.join(temp_dir, f"{safe_filename}.geojson")
-        grid.to_file(geojson_temp_path, driver='GeoJSON')
+        _get_grid_and_add_results(mean_df).to_file(geojson_temp, driver='GeoJSON') # create and save figure
 
-        if _is_s3(output_dir):
-            geojson_output_path = f"{output_dir}/plots/{safe_filename}.geojson"
-        else:
-            geojson_output_path = os.path.join(output_dir, 'plots', f"{safe_filename}.geojson")
-        _write_output(geojson_temp_path, geojson_output_path)
+        geojson_output_path = f"{output_dir}/plots/mean_missing_{safe_filename}.geojson" if _is_s3(output_dir) else os.path.join(output_dir, 'plots', f"mean_missing_{safe_filename}.geojson")
+        _write_output(geojson_temp_path, geojson_output_path) # save in final destination
 
-
-        # generate figure
-        title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}"
+        # plot and save main bands
+        title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}\nvmax {vmax}"
         log.info(f"Plotting mean missing ratio: {title}")
         fig = _plot_missing_grid(mean_df, vmax=vmax, title=title)
+        _save_plot(fig, f"mean_missing_{safe_filename}_vmax{vmax}.png", output_dir, temp_dir)
 
-        safe_filename = f"{product}_mean_missing_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
-        temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
-        
-        # save figure
-        fig.savefig(temp_filepath) # in temporary directory
-        plt.close(fig)
-        # move file to final directory
-        if _is_s3(output_dir):
-            output_file_path = f"{output_dir}/plots/{safe_filename}.png"
-        else:
-            output_file_path = os.path.join(output_dir, 'plots', f"{safe_filename}.png")
-        _write_output(temp_filepath,output_file_path)
-
-        # plot if special band (e.g. quality band) has any missing values
+        # plot and save excluded band if there is missing data (which shouldn't happen and requires investigation)
         if not exclude_rows.empty and not (exclude_rows[missing_ratio_col] == 0).all():
-            title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}"
-            log.info(f"plotting quality band with missing data: {title}")
-            fig = _plot_missing_grid(exclude_rows, vmax=vmax, title=title)
-            safe_filename = f"{product}_{exclude_band}_{t_start}_to_{t_end}_vmax{vmax}".replace(":", "-").replace(" ", "_")
-            temp_filepath = os.path.join(temp_dir, f"{safe_filename}.png")
-            fig.savefig(temp_filepath)  # in temporary directory
-            plt.close(fig)
-            # move file to final directory
-            if _is_s3(output_dir):
-                output_file_path = f"{output_dir}/plots/{safe_filename}.png"
-            else:
-                output_file_path = os.path.join(output_dir, 'plots', f"{safe_filename}.png")
-            _write_output(temp_filepath,output_file_path)
-
-
+            excl_title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}\nvmax {vmax}"
+            log.info(f"Plotting excluded band with missing data: {excl_title}")
+            fig = _plot_missing_grid(exclude_rows, vmax=vmax, title=excl_title)
+            _save_plot(fig, f"{exclude_band}_{safe_filename}_vmax{vmax}.png", output_dir, temp_dir)
 
