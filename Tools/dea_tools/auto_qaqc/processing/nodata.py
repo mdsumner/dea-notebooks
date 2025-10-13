@@ -41,6 +41,7 @@ from config.constants import (
     year_end_col,
     time_start_col,
     time_end_col,
+    z_score_threshold_col,
     outlier_col,
     z_score_col,
     ard_lineage_ids_col,
@@ -381,6 +382,8 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     joined = pd.concat(list_df, ignore_index=True)
     
     if z_score_threshold:
+        # add threshold in the output dataframe
+        joined[z_score_threshold_col] = z_score_threshold
         # outlier column --> 1==outlier, 0==not outlier
         log.info('Find outliers')
         # create outlier column
