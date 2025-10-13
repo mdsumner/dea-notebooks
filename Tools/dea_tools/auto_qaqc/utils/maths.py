@@ -21,10 +21,10 @@ def _compute_median_mad(group):
 
 
 
-def _modified_z_score(df_current_row, df_all_prev, group_cols): # to compare current year value to previous years values
-    x = df_current_row[missing_ratio_col] # this is current year value
-    median = df_current_row[median_missing_ratio_col] # this is from past years values
-    mad = df_current_row[mad_missing_ratio_col] # this is from past years values
+def _modified_z_score(row): # to compare current year value to previous years values
+    x = row[missing_ratio_col] # this is current year value
+    median = row[median_missing_ratio_col] # this is from past years values
+    mad = row[mad_missing_ratio_col] # this is from past years values
     if pd.isna(x) or pd.isna(median) or pd.isna(mad) or mad == 0:
         return pd.NA
     else:

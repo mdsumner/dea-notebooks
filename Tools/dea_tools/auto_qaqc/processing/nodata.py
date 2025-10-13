@@ -241,7 +241,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
 
         # add modified z score to columns
         df_merged[z_score_col] = df_merged.apply(
-            lambda row: _modified_z_score(row, df_all_prev, group_cols),
+            lambda row: _modified_z_score(row),
             axis=1 # apply functions to rows
         )
 
