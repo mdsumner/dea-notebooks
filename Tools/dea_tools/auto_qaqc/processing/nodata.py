@@ -133,9 +133,7 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
 
                         total_count = nan_count + nodata_count
                         total_pixels = arr.size
-                        missing_ratio = (
-                            total_count / total_pixels if total_pixels > 0 else np.nan
-                        )
+                        missing_ratio = total_count / total_pixels
 
                         new_row = {
                                     product_col: product,
@@ -232,18 +230,23 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     
         # compute median and mad per group, the function applied below returns a series including median and MAD of missing data pixels for previous years, 
         # and include also the list of number of missing data pixels in each previous year considered
-        stats = df_all_prev.groupby(group_cols).apply(_compute_median_mad, include_groups=True).reset_index() # reset index to avoid nested index
+        stats = df_all_prev.groupby(group_cols).apply(lambda g: _compute_median_mad(g[missing_ratio_col], analysis_type='no_data_count')).reset_index() # reset index to avoid nested index
     
         df_current = _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=False)
     
         # merge previous stats (median, MAD) into current df to calculate modified z-score
         df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
 
-        # add modified z score to columns
+        # add modified z score to columns   
         df_merged[z_score_col] = df_merged.apply(
-            lambda row: _modified_z_score(row),
-            axis=1 # apply functions to rows
+            lambda row: _modified_z_score(
+                row[missing_ratio_col],          # current year value
+                row[median_missing_ratio_col],   # past median
+                row[mad_missing_ratio_col]       # past MAD
+            ),
+            axis=1
         )
+
 
         # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range_core)
         time_start = time_range[0]  # e.g. '1987-01-01'
