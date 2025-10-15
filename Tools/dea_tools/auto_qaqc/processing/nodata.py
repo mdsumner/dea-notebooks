@@ -140,7 +140,7 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
 
                         if product in dea_prod_classes.keys(): # if product if categorical (i.e. it's a  classification) 
                             for c in dea_prod_classes[product][var]:
-                                new_row[f'{categ_classes_ratio_col}{c}'] = np.count_nonzero(arr==c) / total_pixels
+                                new_row[f'{categ_classes_ratio_col}{var}_{c}'] = np.count_nonzero(arr==c) / total_pixels
                         rows.append(new_row)        
                     
                     if doing_previous_steps:
@@ -247,76 +247,58 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     # -------- WORK IN PROGRESS ---------------------------
 
-    # for each tile, identify how many classes exist in the previous 5 time steps and current one,
-    # later, only the number of classes exiting at least in one time step will be included in the tile's mean z score across all classes
-    classes_present = _scan_classes(pd.concat([df_all_prev,df_current], ignore_index=True), group_cols, startswith_key=categ_classes_ratio_col)
+    # this condition is true only if product is categorical, otherwise none of those columns wouldn't exist and it would be False
+    if any(isinstance(c, str) and c.startswith(categ_classes_ratio_col) for c in df_all_prev.columns):  
+        # for each tile, identify how many classes exist in the previous 5 time steps and current one,
+        # later, only the number of classes exiting at least in one time step will be included in the tile's mean z score across all classes
+        classes_present = _scan_classes(pd.concat([df_all_prev,df_current], ignore_index=True), group_cols, startswith_key=categ_classes_ratio_col)
 
 
 
-    
 
-    # identify all class ratio columns
-    class_ratio_cols_all = [
-        c for c in df_all_prev.columns  # any df is the same, if categorical product, all classes added to columns
-        if isinstance(c, str) and c.startswith(categ_classes_ratio_col)
-    ]
-    
-    if class_ratio_cols_all: # this condition is true only if product is categorical, otherwise those columns wouldn't exist
+
         
-        # find columns that are all zeros in previous years
-        zero_prev = [
-            c for c in class_ratio_cols_all
-            if df_all_prev[c].fillna(0).abs().sum() == 0.0
-        ]
+        # add list median and mad of each class for each x,y,variable combo
+        stats_classes = (
+            df_all_prev.groupby(group_cols)[class_ratio_cols] ##### TO DO need to distinguish by band
+            .apply(lambda g: pd.Series({
+                'medians': [
+                    _compute_median_mad(g[c], 'categorical_count')['median']
+                    for c in class_ratio_cols
+                ],
+                'mads': [
+                    _compute_median_mad(g[c], 'categorical_count')['mad']
+                    for c in class_ratio_cols
+                ],
+            }))
+            .reset_index()
+        )
+        
+        df_merged = pd.merge(df_merged, stats_classes, on=group_cols, how='left')
+
+
+
+
+
+
+
+
+            
     
-        # find columns that are all zeros in current year
-        zero_curr = [
-            c for c in class_ratio_cols_all
-            if (c in df_current.columns) and (df_current[c].fillna(0).abs().sum() == 0.0)
-        ]
+
+        # Compute mean modified Z-score across classes
+        df_merged['mean_zscore_all_classes'] = df_merged.apply(
+            lambda row: np.nanmean([
+                _modified_z_score(row[c], row['medians'][i], row['mads'][i])
+                for i, c in enumerate(class_ratio_cols)
+                if not pd.isna(row[c])
+            ]) if isinstance(row.get('medians'), list) and isinstance(row.get('mads'), list) else np.nan,
+            axis=1
+        )
+
+        # Drop helper columns
+        df_merged.drop(columns=['medians', 'mads'], errors='ignore', inplace=True)
     
-        # Columns zero in both previous and current years
-        zero_both = sorted(set(zero_prev).intersection(zero_curr))
-    
-        # Keep only classes with any non-zero ratio
-        class_ratio_cols = [c for c in class_ratio_cols_all if c not in zero_both]
-    
-        # Compute stats and z-scores only if there are non-zero classes
-        if class_ratio_cols:
-            stats_classes = (
-                df_all_prev.groupby(group_cols, dropna=False)[class_ratio_cols]
-                .apply(lambda g: pd.Series({
-                    'medians': [
-                        _compute_median_mad(g[c], 'categorical_count')['median']
-                        for c in class_ratio_cols
-                    ],
-                    'mads': [
-                        _compute_median_mad(g[c], 'categorical_count')['mad']
-                        for c in class_ratio_cols
-                    ],
-                }))
-                .reset_index()
-            )
-    
-            # Merge stats into df
-            df_merged = pd.merge(df_merged, stats_classes, on=group_cols, how='left')
-    
-            # Compute mean modified Z-score across classes
-            df_merged['mean_zscore_all_classes'] = df_merged.apply(
-                lambda row: np.nanmean([
-                    _modified_z_score(row[c], row['medians'][i], row['mads'][i])
-                    for i, c in enumerate(class_ratio_cols)
-                    if not pd.isna(row[c])
-                ]) if isinstance(row.get('medians'), list) and isinstance(row.get('mads'), list) else np.nan,
-                axis=1
-            )
-    
-            # Drop helper columns
-            df_merged.drop(columns=['medians', 'mads'], errors='ignore', inplace=True)
-    
-        # Drop all-zero columns from final output
-        if zero_both:
-            df_merged.drop(columns=zero_both, errors='ignore', inplace=True)
 
     # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     # ---------------------------------------------------------------------
