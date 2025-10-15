@@ -239,11 +239,17 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
         # merge previous stats (median, MAD) into current df to calculate modified z-score
         df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
 
-        # add modified z score to columns
-        df_merged[z_score_col] = df_merged.apply(
-            lambda row: _modified_z_score(row),
-            axis=1 # apply functions to rows
+
+        # add modified z score to columns (for no-data) 
+        df_merged[nodata_z_score_col] = df_merged.apply(
+            lambda row: _modified_z_score(
+                row[missing_ratio_col],          # current year value
+                row[median_missing_ratio_col],   # past median
+                row[mad_missing_ratio_col]       # past MAD
+            ),
+            axis=1
         )
+
 
         # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range_core)
         time_start = time_range[0]  # e.g. '1987-01-01'
