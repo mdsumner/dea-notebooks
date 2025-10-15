@@ -157,7 +157,7 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
 
     
     # convert rows to DataFrame
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(rows) # if rows have different keys (i.e. columns) names, then union of all is taken to create df and columns not existing in a row dictionary will be filled with NaNs
 
     if x_col in df.columns and y_col in df.columns:
         df = df.sort_values([x_col, y_col])
@@ -247,7 +247,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     # -------- WORK IN PROGRESS ---------------------------
 
-    # this condition is true only if product is categorical, otherwise none of those columns wouldn't exist and it would be False
+    # this condition is true only if product is categorical, otherwise none of those columns would exist and it would be False
     if any(isinstance(c, str) and c.startswith(categ_classes_ratio_col) for c in df_all_prev.columns):  
         # for each tile, identify how many classes exist in the previous 5 time steps and current one,
         # later, only the number of classes exiting at least in one time step will be included in the tile's mean z score across all classes
