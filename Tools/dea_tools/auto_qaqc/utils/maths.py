@@ -21,12 +21,16 @@ def _compute_median_mad(group):
 
 
 
-def _modified_z_score(row): # to compare current year value to previous years values
-    x = row[missing_ratio_col] # this is current year value
-    median = row[median_missing_ratio_col] # this is from past years values
-    mad = row[mad_missing_ratio_col] # this is from past years values
-    if pd.isna(x) or pd.isna(median) or pd.isna(mad) or mad == 0:
-        return pd.NA
-    else:
-        return (const_mad * (x - median)) / mad
+def _modified_z_score(x, median, mad): # to compare current year value to previous years values
+    '''
+    x: this is current year value
+    median, mad: these is from past years values
+    if MAD is zero, fall back to use a very small float to allow division
+    '''
+    # check for NaN values because invalid and not expected
+    if pd.isna(x) or pd.isna(median) or pd.isna(mad): 
+        return np.nan
+        
+    denom = mad if mad != 0 else 1e-6 # division not possible if MAD is 0, replace with very small number (output score will be very high)
+    return (const_mad * (x - median)) / denom
 
