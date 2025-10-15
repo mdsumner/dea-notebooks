@@ -28,7 +28,7 @@ from config.constants import (
     time_start_col,
     time_end_col,
     outlier_col,
-    z_score_col,
+    nodata_z_score_col,
     z_score_threshold_col,
     median_missing_ratio_col,
     mad_missing_ratio_col,
@@ -72,7 +72,7 @@ def _get_grid_and_add_results(df):
                     past_missing_ratio_col,
                     median_missing_ratio_col,
                     mad_missing_ratio_col,
-                    z_score_col,
+                    nodata_z_score_col,
                     z_score_threshold_col,
                 ]
                 + ard_metadata_list_cols
@@ -217,7 +217,7 @@ def _plot_and_save_summary(
                     x_tile_col,
                     y_tile_col,
                     missing_ratio_col,
-                    z_score_col,
+                    nodata_z_score_col,
                     z_score_threshold_col,
                     outlier_col,
                     past_missing_ratio_col,

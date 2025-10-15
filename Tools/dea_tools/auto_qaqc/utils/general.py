@@ -141,3 +141,31 @@ def _aggregate_df(group_df, names_cols_with_list, name_outlier_col):
             agg_dict[col] = 'mean'
 
     return agg_dict
+
+
+
+def _scan_classes(df, group_cols, startswith_key):
+    """
+    Returns a nested dictionary:
+    {
+        (x, y): {variable: count of classes with at least one non zero value in all time steps}
+    }
+    """
+    result = {}
+
+    grouped = df.groupby(group_cols) 
+
+    # get all classes columns
+    class_cols = [col for col in df.columns if col.startswith(startswith_key)]
+
+    for (x, y, var), group in grouped: # basically a group is one tile, one band, across all time steps in df
+        count_above_zero = sum(not (group[class_col] == 0).all() for class_col in class_cols)
+
+        # initialise (x, y) key if not present
+        if (x, y) not in result:
+            result[(x, y)] = {}
+
+        # add variable entry
+        result[(x, y)][var] = count_above_zero
+        
+    return result

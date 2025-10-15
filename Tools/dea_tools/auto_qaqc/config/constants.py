@@ -44,7 +44,7 @@ outlier_col = 'outlier'
 past_missing_ratio_col = 'past_missing_ratio'
 median_missing_ratio_col = 'median_missing_ratio'
 mad_missing_ratio_col = 'mad_missing_ratio'
-z_score_col = 'z_score'
+nodata_z_score_col = 'nodata_modified_z_score'
 ard_lineage_ids_col = 'ard_lineage_ids'
 ard_lineage_count_col = 'ard_lineage_count'
 gqa_mean_list_col = 'gqa_mean_list'
@@ -59,7 +59,26 @@ fmask_cloud_shadow_list_col = 'fmask_cloud_shadow_list'
 fmask_cloud_shadow_mean_col = 'fmask_cloud_shadow_mean'
 fmask_snow_list_col = 'fmask_snow_list'
 fmask_snow_mean_col = 'fmask_snow_mean'
+categ_classes_ratio_col = 'ratio_class_'
 
+# Dictionary with all possible values of categorical products (for each band), except no-data
+dea_prod_classes = {
+    'ga_ls_landcover_class_cyear_3': {
+        'level3': [111,112,124,215,216,220],
+        'level4':  [ 
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+            11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+            21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+            31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+            41, 42, 43, 44, 50, 51, 52, 53, 54, 55,
+            56, 57, 58, 59, 60, 61, 62, 63, 64, 65,
+            66, 67, 68, 69, 70, 71, 72, 73, 74, 75,
+            76, 77, 78, 79, 80, 81, 82, 83, 84, 85,
+            86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+            96, 97, 98, 99, 100, 101, 102, 103, 104,
+        ],
+    },
+}
 
 # Landsat row/path tuples of scenes with only ocean in them
 rowpath_all_ocean = [

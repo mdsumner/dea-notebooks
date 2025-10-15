@@ -11,9 +11,7 @@ import numpy as np
 
 from utils.general import _get_start_end, _get_dataset_centre
 
-from config.constants import (
-    x_col, y_col, path_col, row_col,
-)
+from config.constants import x_col, y_col, path_col, row_col
 
 # global datacube connection
 DC = None

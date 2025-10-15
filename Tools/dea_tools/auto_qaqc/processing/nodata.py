@@ -19,14 +19,16 @@ from utils.general import (
     _check_missing_years_from_central_dates,
     _five_previous_time_ranges,
     _get_start_end,
+    _scan_classes,
 )
 from utils.maths import _compute_median_mad, _modified_z_score
 from utils.io import _is_s3,_nodata_output_paths,_write_output
 from utils.dc import _extract_spatial_index, _get_lineage_ard_ids
 
+from config.constants import individual_times_folder_descriptor, all_times_folder_descriptor, dea_prod_classes
+
+# import column names 
 from config.constants import (
-    individual_times_folder_descriptor,
-    all_times_folder_descriptor,
     x_col, y_col, path_col, row_col,
     product_col, 
     dataset_id_col,
@@ -43,7 +45,7 @@ from config.constants import (
     time_end_col,
     z_score_threshold_col,
     outlier_col,
-    z_score_col,
+    nodata_z_score_col,
     ard_lineage_ids_col,
     ard_lineage_count_col,
     gqa_mean_list_col,
@@ -58,6 +60,7 @@ from config.constants import (
     fmask_cloud_shadow_mean_col,
     fmask_snow_list_col,
     fmask_snow_mean_col,
+    categ_classes_ratio_col,
 )
 
 logging.basicConfig(
@@ -83,41 +86,21 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
 
     year_start, year_end, time_start, time_end = _get_start_end(time_range)
 
-    # define the columns of output df, more columns will be added (e.g. outliers if required)
-    base_columns = {
-        product_col: str,
-        dataset_id_col: str,
-        variable_col: str,
-        nan_count_col: int,
-        nodata_value_col: float,
-        nodata_count_col: int,
-        total_missing_col: int,
-        total_pixels_col: int,
-        missing_ratio_col: float,
-        year_start_col: int,
-        year_end_col: int,
-        time_start_col: str,
-        time_end_col: str,
-        x_col: int,
-        y_col: int,
-        path_col: int,
-        row_col: int,
-    }
-    df = pd.DataFrame({col: pd.Series(dtype=dt) for col, dt in base_columns.items()})
-    
-    for idx, ds in enumerate(datasets, 1):
-        count = 1
+    rows = []  # collect rows of output df as dictionaries
 
-        while True:  # while count <= 20:
+    for idx, ds in enumerate(datasets, 1):
+        attempt = 1
+
+        while True:  # while attempt <= 20:
             try:  # sometimes reading the datasets from S3 fails (probably too many requests)
                 if not df[dataset_id_col].isin([str(ds.id)]).any():  # add dataset only if not already there
                     data = dc.load(datasets=[ds])
                     ds_pos = _extract_spatial_index(ds) # returns a dictionary
                     
-                    x = ds_pos.get(x_col, pd.NA) # get a key from the dictionary
-                    y = ds_pos.get(y_col, pd.NA)
-                    path = ds_pos.get(path_col, pd.NA)
-                    row = ds_pos.get(row_col, pd.NA)
+                    x = ds_pos.get(x_col, np.nan) # get a key from the dictionary
+                    y = ds_pos.get(y_col, np.nan)
+                    path = ds_pos.get(path_col, np.nan)
+                    row = ds_pos.get(row_col, np.nan)
 
                     for var in list(data.data_vars):  # iterate all the bands
                         arr = data[var]
@@ -126,8 +109,8 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
                         raw_nodata = arr.attrs.get("nodata")
                         try:  # try converting to number
                             nodata_value = float(raw_nodata)
-                            nodata_count = int((arr == nodata_value).sum().values)
-                        except:
+                            nodata_count = np.count_nonzero(arr == nodata_value) #int((arr == nodata_value).sum().values)
+                        except: 
                             nodata_value = np.nan
                             nodata_count = 0  # already counted in nan_count anyway
 
@@ -136,28 +119,29 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
                         missing_ratio = total_count / total_pixels
 
                         new_row = {
-                                    product_col: product,
-                                    dataset_id_col: str(ds.id),
-                                    variable_col: var,
-                                    nan_count_col: nan_count,
-                                    nodata_value_col: nodata_value,
-                                    nodata_count_col: nodata_count,
-                                    total_missing_col: total_count,
-                                    total_pixels_col: total_pixels,
-                                    missing_ratio_col: missing_ratio,
-                                    year_start_col: year_start,
-                                    year_end_col: year_end,
-                                    time_start_col: time_start,
-                                    time_end_col: time_end,
-                                    x_col: x,
-                                    y_col: y,
-                                    path_col: path,
-                                    row_col: row,
-                                }
+                                product_col: product,
+                                dataset_id_col: str(ds.id),
+                                variable_col: var,
+                                nan_count_col: nan_count,
+                                nodata_value_col: nodata_value,
+                                nodata_count_col: nodata_count,
+                                total_missing_col: total_count,
+                                total_pixels_col: total_pixels,
+                                missing_ratio_col: missing_ratio,
+                                year_start_col: year_start,
+                                year_end_col: year_end,
+                                time_start_col: time_start,
+                                time_end_col: time_end,
+                                x_col: x,
+                                y_col: y,
+                                path_col: path,
+                                row_col: row,
+                            }
 
-                        new_row_df = pd.DataFrame([{col: new_row.get(col, pd.NA) for col in df.columns}])
-
-                        df = pd.concat([df, new_row_df], ignore_index=True)
+                        if product in dea_prod_classes.keys(): # if product if categorical (i.e. it's a  classification) 
+                            for c in dea_prod_classes[product][var]:
+                                new_row[f'{categ_classes_ratio_col}{c}'] = np.count_nonzero(arr==c) / total_pixels
+                        rows.append(new_row)        
                     
                     if doing_previous_steps:
                         log.info(f"Processing previous year, for finding outliers --> {product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
@@ -167,9 +151,13 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
                 break
 
             except:
-                count += 1
-                log.info(f"Try n.{count} for accessing {product}, {time_range}, {idx}/{total_ds}...")
+                attempt += 1
+                log.info(f"Try n.{attempt} for accessing {product}, {time_range}, {idx}/{total_ds}...")
                 continue
+
+    
+    # convert rows to DataFrame
+    df = pd.DataFrame(rows)
 
     if x_col in df.columns and y_col in df.columns:
         df = df.sort_values([x_col, y_col])
@@ -188,10 +176,10 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
 
 
 
-def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_list=None , z_scores=False):
+def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_list=None, z_scores=False):
     """
     Processes a single product over a specified time range. 
-    If required, includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five. 
+    If required, includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five (for both no-data and categorical classes)
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log
@@ -200,67 +188,148 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     run_id = f"[{product}] [{time_range}]"
     log.info(f"{run_id}: Using parameters {input_params}\n\n")
 
-    if all_ranges_list and z_scores:
-        # get previous ranges
-        previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
+    # ---------------------------------------------------------------------
     
-        # calculate modified z score
-        log.info(f"Calculating modified Z score for [{run_id}], using {previous_ranges}\n\n")
-    
-        # OLD: compute previous time steps sequentially 
-        # list_df = []
-        # for step in previous_ranges:
-        #     list_df.append(_process_product_one_time_range_core(product, step, temp_dir, save_temp=False, doing_previous_steps=True)) 
-        #     # no need to save dataframe --> returns the dataframe itself --- temp_dir is also not necessary here, but it's a required input by the function
-    
-        with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
-            futures = [
-                executor.submit(_process_product_one_time_range_core, product, step, temp_dir, False, True)
-                for step in previous_ranges
-            ]
-            list_df = [f.result() for f in futures]
-    
-        # join all df from previous time steps
-        df_all_prev = pd.concat(list_df, ignore_index=True)
-    
-        if x_col in df_all_prev.columns and y_col in df_all_prev.columns:
-            group_cols = [x_col, y_col, variable_col]
-        elif path_col in df_all_prev.columns and row_col in df_all_prev.columns:
-            group_cols = [path_col, row_col, variable_col]
-    
-        # compute median and mad per group, the function applied below returns a series including median and MAD of missing data pixels for previous years, 
-        # and include also the list of number of missing data pixels in each previous year considered
-        stats = df_all_prev.groupby(group_cols).apply(lambda g: _compute_median_mad(g[missing_ratio_col], analysis_type='no_data_count')).reset_index() # reset index to avoid nested index
-    
-        df_current = _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=False)
-    
-        # merge previous stats (median, MAD) into current df to calculate modified z-score
-        df_merged = pd.merge(df_current, stats, on=group_cols, how="left")
-
-        # add modified z score to columns   
-        df_merged[z_score_col] = df_merged.apply(
-            lambda row: _modified_z_score(
-                row[missing_ratio_col],          # current year value
-                row[median_missing_ratio_col],   # past median
-                row[mad_missing_ratio_col]       # past MAD
-            ),
-            axis=1
-        )
-
-
-        # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range_core)
-        time_start = time_range[0]  # e.g. '1987-01-01'
-        time_end = time_range[1]  # e.g. '1987-12-31'
-    
-        temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
-        df_merged.to_csv(temp_output, index=False)
-        log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
-        
-        return temp_output
-
-    else:
-        log.info(f"Skipping modified Z score for [{run_id}]\n\n")
+    # if z scores not needed, just run core and return
+    if not (all_ranges_list and z_scores):
+        log.info(f"Skipping modified Z score for {run_id}\n\n")
         return _process_product_one_time_range_core(product, time_range, temp_dir)
+
+    # ---------------------------------------------------------------------
+    
+    # get previous ranges
+    previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
+
+    # calculate modified z score
+    log.info(f"Calculating modified Z score for [{run_id}], using {previous_ranges}\n\n")
+
+    with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
+        futures = [
+            executor.submit(_process_product_one_time_range_core, product, step, temp_dir, False, True)
+            for step in previous_ranges
+        ]
+        list_df = [f.result() for f in futures]
+
+    # join all df from previous time steps
+    df_all_prev = pd.concat(list_df, ignore_index=True)
+
+    if x_col in df_all_prev.columns and y_col in df_all_prev.columns:
+        group_cols = [x_col, y_col, variable_col]
+    elif path_col in df_all_prev.columns and row_col in df_all_prev.columns:
+        group_cols = [path_col, row_col, variable_col]
+
+    # ---------------------------------------------------------------------
+
+    # compute median and mad per group, the function applied below returns a series including median and MAD of missing data pixels for previous years, 
+    # and include also the list of number of missing data pixels in each previous year considered
+    stats_missing = (
+        df_all_prev.groupby(group_cols)
+        .apply(lambda g: _compute_median_mad(g[missing_ratio_col], analysis_type='no_data_count'))
+        .reset_index() # reset index to avoid nested index,  required for merge on=group_cols
+    )
+
+    df_current = _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=False)
+
+    # merge previous stats (median, MAD) into current df to calculate modified z-score
+    df_merged = pd.merge(df_current, stats_missing, on=group_cols, how="left")
+
+    # add modified z score to columns (for no-data) 
+    df_merged[nodata_z_score_col] = df_merged.apply(
+        lambda row: _modified_z_score(
+            row[missing_ratio_col],          # current year value
+            row[median_missing_ratio_col],   # past median
+            row[mad_missing_ratio_col]       # past MAD
+        ),
+        axis=1
+    )
+
+    # ---------------------------------------------------------------------
+    # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    # -------- WORK IN PROGRESS ---------------------------
+
+    # for each tile, identify how many classes exist in the previous 5 time steps and current one,
+    # later, only the number of classes exiting at least in one time step will be included in the tile's mean z score across all classes
+    classes_present = _scan_classes(pd.concat([df_all_prev,df_current], ignore_index=True), group_cols, startswith_key=categ_classes_ratio_col)
+
+
+
+    
+
+    # identify all class ratio columns
+    class_ratio_cols_all = [
+        c for c in df_all_prev.columns  # any df is the same, if categorical product, all classes added to columns
+        if isinstance(c, str) and c.startswith(categ_classes_ratio_col)
+    ]
+    
+    if class_ratio_cols_all: # this condition is true only if product is categorical, otherwise those columns wouldn't exist
+        
+        # find columns that are all zeros in previous years
+        zero_prev = [
+            c for c in class_ratio_cols_all
+            if df_all_prev[c].fillna(0).abs().sum() == 0.0
+        ]
+    
+        # find columns that are all zeros in current year
+        zero_curr = [
+            c for c in class_ratio_cols_all
+            if (c in df_current.columns) and (df_current[c].fillna(0).abs().sum() == 0.0)
+        ]
+    
+        # Columns zero in both previous and current years
+        zero_both = sorted(set(zero_prev).intersection(zero_curr))
+    
+        # Keep only classes with any non-zero ratio
+        class_ratio_cols = [c for c in class_ratio_cols_all if c not in zero_both]
+    
+        # Compute stats and z-scores only if there are non-zero classes
+        if class_ratio_cols:
+            stats_classes = (
+                df_all_prev.groupby(group_cols, dropna=False)[class_ratio_cols]
+                .apply(lambda g: pd.Series({
+                    'medians': [
+                        _compute_median_mad(g[c], 'categorical_count')['median']
+                        for c in class_ratio_cols
+                    ],
+                    'mads': [
+                        _compute_median_mad(g[c], 'categorical_count')['mad']
+                        for c in class_ratio_cols
+                    ],
+                }))
+                .reset_index()
+            )
+    
+            # Merge stats into df
+            df_merged = pd.merge(df_merged, stats_classes, on=group_cols, how='left')
+    
+            # Compute mean modified Z-score across classes
+            df_merged['mean_zscore_all_classes'] = df_merged.apply(
+                lambda row: np.nanmean([
+                    _modified_z_score(row[c], row['medians'][i], row['mads'][i])
+                    for i, c in enumerate(class_ratio_cols)
+                    if not pd.isna(row[c])
+                ]) if isinstance(row.get('medians'), list) and isinstance(row.get('mads'), list) else np.nan,
+                axis=1
+            )
+    
+            # Drop helper columns
+            df_merged.drop(columns=['medians', 'mads'], errors='ignore', inplace=True)
+    
+        # Drop all-zero columns from final output
+        if zero_both:
+            df_merged.drop(columns=zero_both, errors='ignore', inplace=True)
+
+    # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+    # ---------------------------------------------------------------------
+
+    # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range_core)
+    time_start = time_range[0]  # e.g. '1987-01-01'
+    time_end = time_range[1]  # e.g. '1987-12-31'
+
+    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+    df_merged.to_csv(temp_output, index=False)
+    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
+    
+    return temp_output
 
 
 
@@ -390,7 +459,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         # outlier column --> 1==outlier, 0==not outlier
         log.info('Find outliers')
         # create outlier column
-        joined[outlier_col] = (joined[z_score_col].abs() > z_score_threshold).astype(int)
+        joined[outlier_col] = (joined[nodata_z_score_col].abs() > z_score_threshold).astype(int)
 
         # extract metadata from upstream ARD scenes if outlier detected 
         log.info('Adding lineage ARD metadata')

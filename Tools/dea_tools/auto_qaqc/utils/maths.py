@@ -31,7 +31,10 @@ def _compute_median_mad(values, analysis_type):
             })
 
     if analysis_type == 'categorical_count':
-        return median, mad
+        return pd.Series({ # include temporary column names (thus they are hard-coded)
+                'median': median,
+                'mad': mad,
+            })
 
 
 
@@ -39,10 +42,12 @@ def _modified_z_score(x, median, mad): # to compare current year value to previo
     '''
     x: this is current year value
     median, mad: these is from past years values
+    if MAD is zero, fall back to use a very small float to allow division
     '''
-    # check fro NaN values because invalid and not expected, check for mad is 0 because division cannot be done in that case
-    if pd.isna(x) or pd.isna(median) or pd.isna(mad) or mad == 0: 
+    # check for NaN values because invalid and not expected
+    if pd.isna(x) or pd.isna(median) or pd.isna(mad): 
         return np.nan
-    else:
-        return (const_mad * (x - median)) / mad
+        
+    denom = mad if mad != 0 else 1e-6 # division not possible if MAD is 0, replace with very small number (output score will be very high)
+    return (const_mad * (x - median)) / denom
 
