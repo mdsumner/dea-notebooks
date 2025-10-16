@@ -147,7 +147,8 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, ):
     # ---------------------------------------------------------------------------------------------
    
     # more than one time step: get stats to compute z score
-    # no data is the same wheter product is categorical or continuos 
+    
+    # no data is the same procedure, whether product is categorical or continuos 
     for var in combined_all.data_vars:
         # get nodata current year
         new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
@@ -165,29 +166,14 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, ):
 
     # ---------------------------------------------------------------------------------------------
     
-    # categorical product
+    # classes z score for categorical product
     if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
         for var in combined_all.data_vars:
-            # get nodata current year
-            new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
-
-            # add median, MAD, and list of nodata count previous years to row
-            nodata_ratios_previous = [
-                _nodata_stats_one_slice(combined_all.isel(time=i), var)[missing_ratio_col]
-                for i in range(len(combined_all.time)-1)
-            ]
-            values_list, median, mad = _compute_median_mad(nodata_ratios_previous)
-            new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median, mad
-
-            # add modified z score 
-            new_row[nodata_z_score_col] = _modified_z_score(new_row[missing_ratio_col], median, mad)
-
-            # -------------------------------------------------------------------------------------
-            
             # get count of all classes in the cube (current step and previous ones)
-            tot_classes = len(np.unique(combined_all[var]))
+            tot_classes = np.unique(combined_all[var])
 
-            # 
+            # NEED TO: for each class compute z score, then average using len of tot_classes, in row report avg z score adn tot_classes values
+            for c in classes:
         
 
     
@@ -244,63 +230,6 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
 
     group_cols = [x_col, y_col, variable_col]
 
-    # ---------------------------------------------------------------------
-
-    # compute median and mad per group, the function applied below returns a series including median and MAD of missing data pixels for previous years, 
-    # and include also the list of number of missing data pixels in each previous year considered
-    stats_missing = (
-        df_all_prev.groupby(group_cols)
-        .apply(lambda g: _compute_median_mad(g[missing_ratio_col], analysis_type='no_data_count'))
-        .reset_index() # reset index to avoid nested index,  required for merge on=group_cols
-    )
-
-    df_current = _process_product_one_tile_cube(product, time_range, temp_dir, save_temp=False)
-
-    # merge previous stats (median, MAD) into current df to calculate modified z-score
-    df_merged = pd.merge(df_current, stats_missing, on=group_cols, how="left")
-
-    # add modified z score to columns (for no-data) 
-    df_merged[nodata_z_score_col] = df_merged.apply(
-        lambda row: _modified_z_score(
-            row[missing_ratio_col],          # current year value
-            row[median_missing_ratio_col],   # past median
-            row[mad_missing_ratio_col]       # past MAD
-        ),
-        axis=1
-    )
-
-    # ---------------------------------------------------------------------
-    # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-    # -------- WORK IN PROGRESS ---------------------------
-
-    # this condition is true only if product is categorical, otherwise none of those columns would exist and it would be False
-    if any(isinstance(c, str) and c.startswith(categ_classes_ratio_col) for c in df_all_prev.columns):  
-        # for each tile, identify how many classes exist in the previous 5 time steps and current one,
-        # later, only the number of classes exiting at least in one time step will be included in the tile's mean z score across all classes
-        classes_present = _scan_classes(pd.concat([df_all_prev,df_current], ignore_index=True), group_cols, startswith_key=categ_classes_ratio_col)
-
-
-
-
-
-        
-        # add list median and mad of each class for each x,y,variable combo
-        stats_classes = (
-            df_all_prev.groupby(group_cols)[class_ratio_cols] ##### TO DO need to distinguish by band
-            .apply(lambda g: pd.Series({
-                'medians': [
-                    _compute_median_mad(g[c], 'categorical_count')['median']
-                    for c in class_ratio_cols
-                ],
-                'mads': [
-                    _compute_median_mad(g[c], 'categorical_count')['mad']
-                    for c in class_ratio_cols
-                ],
-            }))
-            .reset_index()
-        )
-        
-        df_merged = pd.merge(df_merged, stats_classes, on=group_cols, how='left')
 
 
 
@@ -309,35 +238,8 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
 
 
 
-            
-    
 
-        # Compute mean modified Z-score across classes
-        df_merged['mean_zscore_all_classes'] = df_merged.apply(
-            lambda row: np.nanmean([
-                _modified_z_score(row[c], row['medians'][i], row['mads'][i])
-                for i, c in enumerate(class_ratio_cols)
-                if not pd.isna(row[c])
-            ]) if isinstance(row.get('medians'), list) and isinstance(row.get('mads'), list) else np.nan,
-            axis=1
-        )
 
-        # Drop helper columns
-        df_merged.drop(columns=['medians', 'mads'], errors='ignore', inplace=True)
-    
-
-    # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-    # ---------------------------------------------------------------------
-
-    # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_tile_cube)
-    time_start = time_range[0]  # e.g. '1987-01-01'
-    time_end = time_range[1]  # e.g. '1987-12-31'
-
-    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
-    df_merged.to_csv(temp_output, index=False)
-    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
-    
-    return temp_output
 
 
 
