@@ -67,11 +67,11 @@ def _check_missing_years_from_central_dates(central_dates):
 
 
 
-def _five_previous_time_ranges(all_ranges_list, target_time_range):
+def _adjust_time_range_with_previous(all_ranges_list, focus_time_range):
     """
-    Retrives most recent 5 time steps of the target time step. Or fewer if 5 not available.
-    Time steps are treated as time ranges (start and end date of summary product)
-    Time ranges are tuples of (start_date, end_date) as ISO strings.
+    Retrives the most recent 5 time steps (or fewer if 5 not available) prior to the target time step. 
+    The adjust time range from start of previous ranges to end of target time step.
+    Time ranges are tuples of strings (start_date, end_date) e.g ('2010-01-01','2010-12-31').
     """
 
     log = logging.getLogger(__name__)  
@@ -80,20 +80,23 @@ def _five_previous_time_ranges(all_ranges_list, target_time_range):
     sorted_ranges = sorted(all_ranges_list)
 
     try:
-        target_index = sorted_ranges.index(target_time_range)
+        target_index = sorted_ranges.index(focus_time_range)
     except ValueError:
-        raise ValueError(f"Target time range {target_time_range} not found in the list of all ranges.")
+        raise ValueError(f"Target time range {focus_time_range} not found in the list of all ranges.")
 
     start_index = max(0, target_index - 5) # go back 5 time steps, if not enough then take all (i.e. start from 0)
     previous_ranges = sorted_ranges[start_index:target_index]
 
     # check number of previous years available
     if len(previous_ranges) == 0:
-        raise ValueError(f"No previous time ranges found before {target_time_range}. Cannot compute statistics.")
+        raise ValueError(f"No previous time ranges found before {focus_time_range}. Cannot compute statistics.")
     elif len(previous_ranges) < 3:
-        log.warning(f"\n!!!\nOnly {len(previous_ranges)} previous time ranges found before {target_time_range}. Statistics might not be reliable with fewer than 3 years.\n!!!\n\n\n")
+        log.warning(f"\n!!!\nOnly {len(previous_ranges)} previous time ranges found before {focus_time_range}. Statistics might not be reliable with fewer than 3 years.\n!!!\n\n\n")
 
-    return previous_ranges
+    # merge into one range
+    final_range = (previous_ranges[0][0], focus_time_range[-1])
+
+    return final_range
 
 
 

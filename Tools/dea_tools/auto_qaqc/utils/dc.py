@@ -30,12 +30,12 @@ def _extract_spatial_index(ds):
     if 'x' in region_code and 'y' in region_code:
         x = int(region_code[1:3])
         y = int(region_code[-2:])
-        return {x_col: x, y_col: y}
+        return (x, y)
     else:
         props = ds.metadata_doc.get('properties', {})
         path = int(props.get('landsat:wrs_path'))
         row = int(props.get('landsat:wrs_row'))
-        return {path_col: path, row_col: row}
+        return (path, row)
 
 
 

@@ -10,12 +10,12 @@ from config.constants import const_mad, missing_ratio_col, median_missing_ratio_
 
 # function to compute median and MAD (median absolute deviation) per group for modified z-score calculation
 # MAD: https://www.sciencedirect.com/topics/mathematics/median-absolute-deviation
-def _compute_median_mad(values, analysis_type): 
-    '''
+def _compute_median_mad(values): 
+    """
     values can be for example group[missing_ratio_col] for 
     no-data count of previous years
     analysis_type --> 'no_data_count', or 'categorical_count'
-    '''
+    """
     # process `values` to make sure fucntion works with different formats of `values`
     values_list = values if isinstance(values, list) else values.tolist()
     values = pd.Series(values_list) 
@@ -23,27 +23,17 @@ def _compute_median_mad(values, analysis_type):
     median = values.median()
     mad = (values - median).abs().median()
     
-    if analysis_type == 'no_data_count':
-        return pd.Series({
-                past_missing_ratio_col: values_list,
-                median_missing_ratio_col: median,
-                mad_missing_ratio_col: mad,
-            })
+    return values_list, median, mad #to be used for past_missing_ratio_col,median_missing_ratio_col,mad_missing_ratio_col
 
-    if analysis_type == 'categorical_count':
-        return pd.Series({ # include temporary column names (thus they are hard-coded)
-                'median': median,
-                'mad': mad,
-            })
 
 
 
 def _modified_z_score(x, median, mad): # to compare current year value to previous years values
-    '''
+    """
     x: this is current year value
     median, mad: these is from past years values
     if MAD is zero, fall back to use a very small float to allow division
-    '''
+    """
     # check for NaN values because invalid and not expected
     if pd.isna(x) or pd.isna(median) or pd.isna(mad): 
         return np.nan

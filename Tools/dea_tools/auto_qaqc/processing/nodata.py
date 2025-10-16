@@ -17,7 +17,7 @@ from utils.general import (
     _extract_central_month_year,
     _check_for_duplicate_filenames,
     _check_missing_years_from_central_dates,
-    _five_previous_time_ranges,
+    _adjust_time_range_with_previous,
     _get_start_end,
     _scan_classes,
 )
@@ -29,7 +29,7 @@ from config.constants import individual_times_folder_descriptor, all_times_folde
 
 # import column names 
 from config.constants import (
-    x_col, y_col, path_col, row_col,
+    x_col, y_col,
     product_col, 
     dataset_id_col,
     variable_col,
@@ -69,10 +69,43 @@ logging.basicConfig(
 )
 
 
-def _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=True, doing_previous_steps=False):
+
+def _nodata_stats_one_slice(da, var):
     """
-    Processes a single product over a specified time range.
-    Saves a CSV file with missing data statistics for each dataset and band in the time range.
+    """
+    arr = da[var]
+         
+    nan_count = int(arr.isnull().sum().values)
+    nodata = arr.attrs.get("nodata")
+    try:  # try converting to number
+        nodata_value = float(nodata)
+        nodata_count = np.count_nonzero(arr == nodata_value)
+    except: 
+        nodata_value = np.nan
+        nodata_count = 0 
+
+    total_count = nan_count + nodata_count
+    total_pixels = arr.size
+    missing_ratio = total_count / total_pixels
+
+    new_row = {
+        variable_col: var,
+        nan_count_col: nan_count,
+        nodata_value_col: nodata_value,
+        nodata_count_col: nodata_count,
+        total_missing_col: total_count,
+        total_pixels_col: total_pixels,
+        missing_ratio_col: missing_ratio,
+        x_col: xy_combo[0],
+        y_col: xy_combo[1],
+    }
+
+    return new_row
+
+
+
+def _process_product_one_tile_cube(product, time_range, xy_combo, ):
+    """
     """
     log = logging.getLogger(__name__)
 
@@ -81,102 +114,88 @@ def _process_product_one_time_range_core(product, time_range, temp_dir, save_tem
         app=f"{product}_{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
     ) 
 
-    datasets = dc.find_datasets(product=product, time=time_range)
-    total_ds = len(datasets)
+    datasets = dc.find_datasets(product=product, time=time_range) # these are all possible tiles across the whole grid and time range
 
-    year_start, year_end, time_start, time_end = _get_start_end(time_range)
+    # limit datasets to specific tile 
+    attempt = 1
+    while True:  # while attempt <= 20:
+        try: # sometimes reading the datasets from S3 fails (probably too many requests)
+            datasets = [ds for ds in datasets if _extract_spatial_index(ds)==xy_combo]
+            break # stop while loop 
+        except:
+            attempt += 1
+            log.info(f"Try n.{attempt} for accessing {product}, {time_range}, {xy_combo}...")
+            continue
+        
+    # join into cube
+    combined_all = xr.concat([dc.load(datasets=datasets[i]) for i in range(len(datasets))], dim='time').sortby('time')
 
     rows = []  # collect rows of output df as dictionaries
 
-    for idx, ds in enumerate(datasets, 1):
-        attempt = 1
+    # ---------------------------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------------------------
 
-        while True:  # while attempt <= 20:
-            try:  # sometimes reading the datasets from S3 fails (probably too many requests)
-                if not df[dataset_id_col].isin([str(ds.id)]).any():  # add dataset only if not already there
-                    data = dc.load(datasets=[ds])
-                    ds_pos = _extract_spatial_index(ds) # returns a dictionary
-                    
-                    x = ds_pos.get(x_col, np.nan) # get a key from the dictionary
-                    y = ds_pos.get(y_col, np.nan)
-                    path = ds_pos.get(path_col, np.nan)
-                    row = ds_pos.get(row_col, np.nan)
+    # if only one time step, assumed it's only the current time step of interest, return only no-data count
+    if len(combined_all.time) == 1: 
+        for var in combined_all.data_vars:
+            new_row = _nodata_stats_one_slice(combined_all, var)
+            rows.append(new_row)
+            log.info(f"{product} {time_range}: Processed tile {xy_combo} {var}")
+        return rows
 
-                    for var in list(data.data_vars):  # iterate all the bands
-                        arr = data[var]
+    # ---------------------------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------------------------
+   
+    # more than one time step: get stats to compute z score
+    # no data is the same wheter product is categorical or continuos 
+    for var in combined_all.data_vars:
+        # get nodata current year
+        new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
 
-                        nan_count = int(arr.isnull().sum().values)
-                        raw_nodata = arr.attrs.get("nodata")
-                        try:  # try converting to number
-                            nodata_value = float(raw_nodata)
-                            nodata_count = np.count_nonzero(arr == nodata_value) #int((arr == nodata_value).sum().values)
-                        except: 
-                            nodata_value = np.nan
-                            nodata_count = 0  # already counted in nan_count anyway
+        # add median, MAD, and list of nodata count previous years to row
+        nodata_ratios_previous = [
+            _nodata_stats_one_slice(combined_all.isel(time=i), var)[missing_ratio_col]
+            for i in range(len(combined_all.time)-1)
+        ]
+        values_list, median, mad = _compute_median_mad(nodata_ratios_previous)
+        new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median, mad
 
-                        total_count = nan_count + nodata_count
-                        total_pixels = arr.size
-                        missing_ratio = total_count / total_pixels
+        # add modified z score 
+        new_row[nodata_z_score_col] = _modified_z_score(new_row[missing_ratio_col], median, mad)
 
-                        new_row = {
-                                product_col: product,
-                                dataset_id_col: str(ds.id),
-                                variable_col: var,
-                                nan_count_col: nan_count,
-                                nodata_value_col: nodata_value,
-                                nodata_count_col: nodata_count,
-                                total_missing_col: total_count,
-                                total_pixels_col: total_pixels,
-                                missing_ratio_col: missing_ratio,
-                                year_start_col: year_start,
-                                year_end_col: year_end,
-                                time_start_col: time_start,
-                                time_end_col: time_end,
-                                x_col: x,
-                                y_col: y,
-                                path_col: path,
-                                row_col: row,
-                            }
+    # ---------------------------------------------------------------------------------------------
+    
+    # categorical product
+    if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
+        for var in combined_all.data_vars:
+            # get nodata current year
+            new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
 
-                        if product in dea_prod_classes.keys(): # if product if categorical (i.e. it's a  classification) 
-                            for c in dea_prod_classes[product][var]:
-                                new_row[f'{categ_classes_ratio_col}{var}_{c}'] = np.count_nonzero(arr==c) / total_pixels
-                        rows.append(new_row)        
-                    
-                    if doing_previous_steps:
-                        log.info(f"Processing previous year, for finding outliers --> {product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
-                    else:
-                        log.info(f"{product} {time_range}: Processed tile {idx}/{total_ds} ({ds_pos})")
+            # add median, MAD, and list of nodata count previous years to row
+            nodata_ratios_previous = [
+                _nodata_stats_one_slice(combined_all.isel(time=i), var)[missing_ratio_col]
+                for i in range(len(combined_all.time)-1)
+            ]
+            values_list, median, mad = _compute_median_mad(nodata_ratios_previous)
+            new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median, mad
 
-                break
+            # add modified z score 
+            new_row[nodata_z_score_col] = _modified_z_score(new_row[missing_ratio_col], median, mad)
 
-            except:
-                attempt += 1
-                log.info(f"Try n.{attempt} for accessing {product}, {time_range}, {idx}/{total_ds}...")
-                continue
+            # -------------------------------------------------------------------------------------
+            
+            # get count of all classes in the cube (current step and previous ones)
+            tot_classes = len(np.unique(combined_all[var]))
+
+            # 
+        
 
     
-    # convert rows to DataFrame
-    df = pd.DataFrame(rows) # if rows have different keys (i.e. columns) names, then union of all is taken to create df and columns not existing in a row dictionary will be filled with NaNs
-
-    if x_col in df.columns and y_col in df.columns:
-        df = df.sort_values([x_col, y_col])
-    elif path_col in df.columns and row_col in df.columns:
-        df = df.sort_values([path_col, row_col])
-
-    if save_temp == True: 
-        # intermediary files (each individual time step) will be saved in temporary folder
-        temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
-        df.to_csv(temp_output, index=False)
-        log.info(f"\n\n_process_product_one_time_range_core() --- {product},{time_range}: Saved intermediary CSV to temporary path: {temp_output}\n\n")
-        return temp_output # this is needed for then merging into one df of all time steps of interest
-
-    else: # this is needed for _process_product_one_time_range
-        return df
 
 
 
-def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_list=None, z_scores=False):
+
+def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, all_ranges_list=None, z_scores=False):
     """
     Processes a single product over a specified time range. 
     If required, includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five (for both no-data and categorical classes)
@@ -187,25 +206,35 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     input_params = locals()
     run_id = f"[{product}] [{time_range}]"
     log.info(f"{run_id}: Using parameters {input_params}\n\n")
-
-    # ---------------------------------------------------------------------
     
-    # if z scores not needed, just run core and return
+    # if z scores not needed, just count no-data
     if not (all_ranges_list and z_scores):
         log.info(f"Skipping modified Z score for {run_id}\n\n")
-        return _process_product_one_time_range_core(product, time_range, temp_dir)
+        complete_time_range = time_range # because only time step, this will trigger simple nodata count
+    else:
+        # adjust time range to include previous one (5 or less if not enough)
+        complete_time_range = _adjust_time_range_with_previous(all_ranges_list, time_range)
+        log.info(f"Calculating modified Z score for [{run_id}], range of reference plus time step of interest: {complete_time_range}\n\n")
 
-    # ---------------------------------------------------------------------
+    # run analyses in parallel per tile
+    with ThreadPoolExecutor(max_workers=20) as executor:
+        futures = [
+            executor.submit()
+        ]
+
+
+
+
+
+
+    ###++++++++++++++++++++++++++####
+    # CONTINUE UPDATE BELOW
     
-    # get previous ranges
-    previous_ranges = _five_previous_time_ranges(all_ranges_list, time_range)
 
-    # calculate modified z score
-    log.info(f"Calculating modified Z score for [{run_id}], using {previous_ranges}\n\n")
-
+    
     with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
         futures = [
-            executor.submit(_process_product_one_time_range_core, product, step, temp_dir, False, True)
+            executor.submit(_process_product_one_tile_cube, product, step, temp_dir, False, True)
             for step in previous_ranges
         ]
         list_df = [f.result() for f in futures]
@@ -213,10 +242,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     # join all df from previous time steps
     df_all_prev = pd.concat(list_df, ignore_index=True)
 
-    if x_col in df_all_prev.columns and y_col in df_all_prev.columns:
-        group_cols = [x_col, y_col, variable_col]
-    elif path_col in df_all_prev.columns and row_col in df_all_prev.columns:
-        group_cols = [path_col, row_col, variable_col]
+    group_cols = [x_col, y_col, variable_col]
 
     # ---------------------------------------------------------------------
 
@@ -228,7 +254,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
         .reset_index() # reset index to avoid nested index,  required for merge on=group_cols
     )
 
-    df_current = _process_product_one_time_range_core(product, time_range, temp_dir, save_temp=False)
+    df_current = _process_product_one_tile_cube(product, time_range, temp_dir, save_temp=False)
 
     # merge previous stats (median, MAD) into current df to calculate modified z-score
     df_merged = pd.merge(df_current, stats_missing, on=group_cols, how="left")
@@ -303,7 +329,7 @@ def _process_product_one_time_range(product, time_range, temp_dir, all_ranges_li
     # xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
     # ---------------------------------------------------------------------
 
-    # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_time_range_core)
+    # intermediary files (each individual time step) will be saved in temporary folder (this must be the same logic of _process_product_one_tile_cube)
     time_start = time_range[0]  # e.g. '1987-01-01'
     time_end = time_range[1]  # e.g. '1987-12-31'
 
@@ -464,10 +490,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
             joined[col] = values
 
     # sort df 
-    if x_col in joined.columns and y_col in joined.columns:
-        joined = joined.sort_values([variable_col, x_col, y_col])
-    elif path_col in joined.columns and row_col in joined.columns:
-        joined = joined.sort_values([variable_col, path_col, row_col])
+    joined = joined.sort_values([variable_col, x_col, y_col])
 
     # save in temp dir
     output_file = f'all-times-no-data-count-{product}.csv'

@@ -48,18 +48,10 @@ def _get_grid_and_add_results(df):
     If outlier column is in df, it also adds an 'outlier' attribute.
     Returns a GeoDataFrame.
     """
-    if {x_col, y_col}.issubset(df.columns):
-        x_tile_col, y_tile_col = x_col, y_col
-        ix_col, iy_col = 'ix', 'iy' # these are from the GeoJSON
-        path_to_grid = LS_C3_expanded_grid
-    elif {path_col, row_col}.issubset(df.columns):
-        x_tile_col, y_tile_col = path_col, row_col
-        #ix_col, iy_col =
-        #path_to_grid = 
-    else:
-        raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
+    x_tile_col, y_tile_col = x_col, y_col
+    ix_col, iy_col = 'ix', 'iy' # these are from the GeoJSON
 
-    gdf = gpd.read_file(path_to_grid)
+    gdf = gpd.read_file(LS_C3_expanded_grid)
 
     # merge grid with values on tile coordinates
     # this part decides what columns are included in ouptu GeoJSON
@@ -205,10 +197,8 @@ def _plot_and_save_summary(
         # determine tile columns
         if {x_col, y_col}.issubset(group_df.columns):
             x_tile_col, y_tile_col = x_col, y_col
-        elif {path_col, row_col}.issubset(group_df.columns):
-            x_tile_col, y_tile_col = path_col, row_col
         else:
-            raise ValueError('Could not determine tile columns (expected x/y or path/row)')
+            raise ValueError('Could not determine tile columns (expected x/y)')
         
         # calculate mean missing across bands
         if outlier_col in group_df.columns:

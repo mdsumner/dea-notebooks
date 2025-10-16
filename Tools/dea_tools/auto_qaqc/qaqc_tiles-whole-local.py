@@ -58,12 +58,13 @@ Last modified: September 2025
 
 import click
 import tempfile
+import geopandas as gpd
 from multiprocessing import Pool
 
 from utils.dc import _generate_time_ranges
 from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
 from plotting.nodata_plots import _plot_and_save_summary
-
+from config.constants import LS_C3_expanded_grid
 
 @click.command()
 @click.option(
@@ -221,7 +222,10 @@ def process_product(
         time_ranges = _generate_time_ranges(product)
 
     
-    with tempfile.TemporaryDirectory() as temp_dir:
+    with tempfile.TemporaryDirectory() as temp_dir: # work in a temporary directory to avoid saving intermediary files to disk
+
+        ls_grid = gpd.read_file(LS_C3_expanded_grid) # read landsat grid
+        xy_combos = list(ls_grid[['ix', 'iy']].drop_duplicates().itertuples(index=False, name=None)) # list of unique x/y combinations used to identify tiles in the grid
 
         all_time_ranges = None
         z_scores = False
@@ -231,7 +235,7 @@ def process_product(
 
         with Pool(processes=n_processes) as pool:
             pool.starmap(
-                _process_product_one_time_range, [(product, time_range, temp_dir, all_time_ranges, z_scores) for time_range in time_ranges] 
+                _process_product_one_time_range, [(product, time_range, xy_combos, temp_dir, all_time_ranges, z_scores) for time_range in time_ranges] 
             )
 
         if manual_lineage_ard_names: # transform long string into list of individual string product names
