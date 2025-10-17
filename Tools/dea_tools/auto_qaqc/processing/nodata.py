@@ -21,7 +21,7 @@ from utils.general import (
     _get_start_end,
     _scan_classes,
 )
-from utils.maths import _compute_median_mad, _modified_z_score
+from utils.maths import _compute_median_mad, _modified_z_score, _modified_z_score_cube
 from utils.io import _is_s3,_nodata_output_paths,_write_output
 from utils.dc import _extract_spatial_index, _get_lineage_ard_ids
 
@@ -46,6 +46,8 @@ from config.constants import (
     z_score_threshold_col,
     outlier_col,
     nodata_z_score_col,
+    cat_change_z_score_col,
+    cont_change_z_score_col,
     ard_lineage_ids_col,
     ard_lineage_count_col,
     gqa_mean_list_col,
@@ -60,7 +62,6 @@ from config.constants import (
     fmask_cloud_shadow_mean_col,
     fmask_snow_list_col,
     fmask_snow_mean_col,
-    categ_classes_ratio_col,
 )
 
 logging.basicConfig(
@@ -70,25 +71,29 @@ logging.basicConfig(
 
 
 
-def _nodata_stats_one_slice(da, var):
+def _nodata_stats_one_slice(da, var, xy_combo, row=None):
     """
+    Extract missing data information for a given variable in an xarray dataset.
+    If `row` is provided, update it with new keys (skip existing ones).
+    If `row` is None, create a new dictionary.
     """
     arr = da[var]
          
     nan_count = int(arr.isnull().sum().values)
     nodata = arr.attrs.get("nodata")
-    try:  # try converting to number
-        nodata_value = float(nodata)
+
+    if not np.isnan(arr.attrs.get("nodata")): # if no-data is a value other than nan (already counted above)
+        nodata_value = int(nodata)
         nodata_count = np.count_nonzero(arr == nodata_value)
-    except: 
-        nodata_value = np.nan
+    else: 
+        nodata_value = 'nan'
         nodata_count = 0 
 
     total_count = nan_count + nodata_count
     total_pixels = arr.size
     missing_ratio = total_count / total_pixels
 
-    new_row = {
+    new_data = {
         variable_col: var,
         nan_count_col: nan_count,
         nodata_value_col: nodata_value,
@@ -99,12 +104,31 @@ def _nodata_stats_one_slice(da, var):
         x_col: xy_combo[0],
         y_col: xy_combo[1],
     }
+    
+    if row is None: # row item not provided, return the new data extracted above
+        row = new_data
+    else: # if row exists, update only missing keys
+        for k, v in new_data.items():
+            if k not in row:
+                row[k] = v
 
-    return new_row
+    return row
 
 
 
-def _process_product_one_tile_cube(product, time_range, xy_combo, ):
+def _class_ratio_one_slice(da, var, value):
+    """
+    """
+    arr = da[var]
+
+    class_count = np.count_nonzero(arr == value)
+    total_pixels = arr.size
+
+    return class_count / total_pixels
+    
+
+
+def _process_product_one_tile_cube(product, time_range, xy_combo):
     """
     """
     log = logging.getLogger(__name__)
@@ -137,26 +161,28 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, ):
 
     # if only one time step, assumed it's only the current time step of interest, return only no-data count
     if len(combined_all.time) == 1: 
+        log.info("\nOnly one time step, proceed with simple no-data count\n")
         for var in combined_all.data_vars:
-            new_row = _nodata_stats_one_slice(combined_all, var)
+            new_row = _nodata_stats_one_slice(combined_all, var, xy_combo)
             rows.append(new_row)
             log.info(f"{product} {time_range}: Processed tile {xy_combo} {var}")
-        return rows
+        return pd.DataFrame(rows)
 
     # ---------------------------------------------------------------------------------------------
     # ---------------------------------------------------------------------------------------------
    
     # more than one time step: get stats to compute z score
     
-    # no data is the same procedure, whether product is categorical or continuos 
+    # for z-score of no data is the same procedure, whether product is categorical or continuos 
     for var in combined_all.data_vars:
+        log.info(f"\n Modified z score for no-data. Band: {var}\n")
         # get nodata current year
-        new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
+        new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var, xy_combo) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
 
         # add median, MAD, and list of nodata count previous years to row
         nodata_ratios_previous = [
-            _nodata_stats_one_slice(combined_all.isel(time=i), var)[missing_ratio_col]
-            for i in range(len(combined_all.time)-1)
+            _nodata_stats_one_slice(combined_all.isel(time=i), var, xy_combo)[missing_ratio_col] # get only key of interes from the row dictionary
+            for i in range(len(combined_all.time)-1) # do not include last time step (i.e. we take only past steps)
         ]
         values_list, median, mad = _compute_median_mad(nodata_ratios_previous)
         new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median, mad
@@ -164,19 +190,54 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, ):
         # add modified z score 
         new_row[nodata_z_score_col] = _modified_z_score(new_row[missing_ratio_col], median, mad)
 
-    # ---------------------------------------------------------------------------------------------
-    
-    # classes z score for categorical product
-    if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
-        for var in combined_all.data_vars:
-            # get count of all classes in the cube (current step and previous ones)
-            tot_classes = np.unique(combined_all[var])
-
-            # NEED TO: for each class compute z score, then average using len of tot_classes, in row report avg z score adn tot_classes values
-            for c in classes:
+        # ---------------------------------------------------------------------------------------------
         
+        # classes z score for categorical product
+        if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
+            log.info(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- band: {var}\n")
+            # get classes in the cube (current step and previous ones)
+            tot_classes = np.unique(combined_all[var])
+            # remove no-data value, already counted above
+            nodata_value = combined_all[var].attrs.get("nodata")
+            if np.isnan(nodata_value): 
+                tot_classes = [c for c in tot_classes if not np.isnan(c)] # check is np.isnan() because more robust than `== nodata_value` or `== np.nan`
+            else:
+                tot_classes = [c for c in tot_classes if c != nodata_value]      
 
+            # list to store modified z scores of each class
+            list_z_scores = []
+
+            # compute modified z score for each class
+            for c in tot_classes:
+                class_ratios_previous = [
+                    _class_ratio_one_slice(combined_all.isel(time=i), var, c)
+                    for i in range(len(combined_all.time)-1) # do not include last time step (i.e. we take only past steps)
+                ]
+                _, median, mad = _compute_median_mad(class_ratios_previous)
+                
+                list_z_scores.append(
+                    _modified_z_score(_class_ratio_one_slice(combined_all.isel(time=-1), var, c),
+                                      median,
+                                      mad
+                                     )
+                )
+
+            # add average modified z score to the row
+            new_row[cat_change_z_score_col] = np.mean(list_z_scores) # not using np.nanmean to allow raising error in case nan values find their way into the list because of bugs upstream
+
+        # ---------------------------------------------------------------------------------------------
+
+        # z score for pixel value change detection (no-dat is included to pick pixels' shifts in data/no-data)
+        else:
+            log.info(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- band: {var}\n")
+            new_row[cont_change_z_score_col] = _modified_z_score_cube(combined_all, var)
+
+
+        rows.append(new_row)
+
+        # ---------------------------------------------------------------------------------------------
     
+    return pd.DataFrame(rows)
 
 
 
@@ -205,35 +266,16 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
     # run analyses in parallel per tile
     with ThreadPoolExecutor(max_workers=20) as executor:
         futures = [
-            executor.submit()
-        ]
-
-
-
-
-
-
-    ###++++++++++++++++++++++++++####
-    # CONTINUE UPDATE BELOW
-    
-
-    
-    with ThreadPoolExecutor(max_workers=len(previous_ranges)) as executor:
-        futures = [
-            executor.submit(_process_product_one_tile_cube, product, step, temp_dir, False, True)
-            for step in previous_ranges
+            executor.submit(_process_product_one_tile_cube, product, time_range, xy_combo)
+            for xy_combo in xy_combos
         ]
         list_df = [f.result() for f in futures]
 
-    # join all df from previous time steps
-    df_all_prev = pd.concat(list_df, ignore_index=True)
-
-    group_cols = [x_col, y_col, variable_col]
+    # join all df from all tiles
+    df_all_tiles = pd.concat(list_df, ignore_index=True)
 
 
-
-
-
+    ### TO_DO: add columns with fixed values across all tiles
 
 
 

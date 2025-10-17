@@ -27,7 +27,6 @@ def _compute_median_mad(values):
 
 
 
-
 def _modified_z_score(x, median, mad): # to compare current year value to previous years values
     """
     x: this is current year value
@@ -40,4 +39,32 @@ def _modified_z_score(x, median, mad): # to compare current year value to previo
         
     denom = mad if mad != 0 else 1e-6 # division not possible if MAD is 0, replace with very small number (output score will be very high)
     return (const_mad * (x - median)) / denom
+
+
+
+def _modified_z_score_cube(da, var):
+    """
+    Compute modified z score across time dimension at pixel level.
+    Returns a mean of the pixel z scores as a representative value for the tile
+    no-data values are included, to pick changes between data and no data too.
+    """
+    arr = da[var]
+    
+    # split current time step (focus of the analysis) and previous steps
+    prev = arr.isel(time=slice(0, -1)})
+    curr = arr.isel(time= -1})  
+
+    median_prev = prev.median(dim='time', skipna=True)
+    mad_prev = (prev - median_prev).abs().median(dim='time', skipna=True)
+
+    denom = xr.where(mad_prev != 0, mad_prev, 1e-6) # it's very unlikely that MAD is 0 for continuous data
+
+    # 2d array with scores for every pixel
+    z_last = (const_mad * (curr - median_prev)) / denom
+
+    # mean to get one value for the whole tile
+    return z_last.mean(skipna=True).item()
+    
+
+
 
