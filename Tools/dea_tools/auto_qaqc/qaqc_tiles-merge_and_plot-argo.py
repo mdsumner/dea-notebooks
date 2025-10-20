@@ -31,7 +31,7 @@ import tempfile
 import click
 
 from processing.nodata import _merge_all_times_outputs
-from plotting.nodata_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
+from plotting.qaqc_tile_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
 
 
 @click.command()
