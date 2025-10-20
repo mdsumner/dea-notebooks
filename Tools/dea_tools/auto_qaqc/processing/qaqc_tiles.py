@@ -126,6 +126,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using modified z-score.
     If the cube has only one time step. It is assumed that it's the time step of interest and no z-score related stats are computed, only a simple no-data ratio.
     """
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(processName)s - %(levelname)s - %(message)s', force=True)
     log = logging.getLogger(__name__)
 
     # individual instance every process to avoid issues accessing data
@@ -250,6 +251,7 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(processName)s - %(levelname)s - %(message)s', force=True)
     log = logging.getLogger(__name__)
     input_params = locals()
     run_id = f"[{product}] [{time_range}]"

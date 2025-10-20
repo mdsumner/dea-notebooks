@@ -44,7 +44,7 @@ Last modified: September 2025
 import click
 import tempfile
 from processing.qaqc_tiles import _process_product_one_time_range
-from config.constants import individual_times_folder_descriptor
+from config.constants import individual_times_folder_descriptor, LS_C3_expanded_grid
 from utils.io import _qaqc_summary_prod_output_paths, _write_output
 from utils.dc import _generate_time_ranges
 
@@ -132,6 +132,8 @@ def process_single_time_step(
 
     # Use a temporary directory for intermediate CSV output
     with tempfile.TemporaryDirectory() as temp_dir:
+        ls_grid = gpd.read_file(LS_C3_expanded_grid) # read landsat grid
+        xy_combos = list(ls_grid[['ix', 'iy']].drop_duplicates().itertuples(index=False, name=None)) # list of unique x/y combinations used to identify tiles in the grid
 
         all_time_ranges = None
         z_scores = False
@@ -139,7 +141,7 @@ def process_single_time_step(
             all_time_ranges = _generate_time_ranges(product)
             z_scores = True
         
-        temp_csv = _process_product_one_time_range(product, time_range, temp_dir, all_time_ranges, z_scores)
+        temp_csv = _process_product_one_time_range(product, time_range, xy_combos, temp_dir, all_time_ranges, z_scores)
 
         # Determine final output path (filename)
         _, final_output_path = _nodata_output_paths(
