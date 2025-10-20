@@ -148,9 +148,9 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
             tile_id = max(datasets, key=lambda ds: ds.time.begin).id
             break # stop while loop 
         except Exception as e:
-            log.error(f"Error on attempt {attempt}: {e}", exc_info=True)
+            log.error(f"\nError on attempt {attempt}: {e}\n", exc_info=True)
             attempt += 1
-            log.info(f"Try n.{attempt} for accessing {product}, {time_range}, {xy_combo}...")
+            log.info(f"\nTry n.{attempt} for accessing {product}, {time_range}, {xy_combo}...\n")
             continue
         
     # join into cube
@@ -253,16 +253,16 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
     log = logging.getLogger(__name__)
     input_params = locals()
     run_id = f"[{product}] [{time_range}]"
-    log.info(f"{run_id}: Using parameters {input_params}\n\n")
+    log.info(f"\n{run_id}: Using parameters {input_params}\n")
     
     # if z scores not needed, just count no-data
     if not (all_ranges_list and z_scores):
-        log.info(f"Skipping modified Z score for {run_id}\n\n")
+        log.info(f"\nSkipping modified Z score for {run_id}\n")
         complete_time_range = time_range # because only time step, this will trigger simple nodata count
     else:
         # adjust time range to include previous one (5 or less if not enough)
         complete_time_range = _adjust_time_range_with_previous(all_ranges_list, time_range)
-        log.info(f"Calculating modified Z score for [{run_id}], range of reference plus time step of interest: {complete_time_range}\n\n")
+        log.info(f"\nCalculating modified Z score for [{run_id}], range of reference plus time step of interest: {complete_time_range}\n")
 
     # run analyses in parallel per tile
     with ThreadPoolExecutor(max_workers=20) as executor:
@@ -276,7 +276,7 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
             result = future.result()
             if not result.empty:  # only append non-empty DataFrames (i.e. skip non-existing x/y combos)
                 list_df.append(result)
-            log.info(f"Completed {i}/{len(futures)} tiles")
+            log.info(f"\nAnalysing tile {i}/{len(futures)}\n")
 
     # join all df from all tiles
     df_all_tiles = pd.concat(list_df, ignore_index=True)
@@ -293,7 +293,7 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
     # each time step is saved in a temporary directory and joined later in the pipeline
     temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
     df_all_tiles.to_csv(temp_output, index=False)
-    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
+    log.info(f"\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n")
     
     return temp_output
 
@@ -316,11 +316,11 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         csv_pattern = f"{individual_path}/{product}_*_*.csv"
         all_csvs = sorted(fs.glob(csv_pattern))
         if not all_csvs:
-            raise FileNotFoundError(f"No CSV files found for product '{product}' in {individual_dir}")
+            raise FileNotFoundError(f"\nNo CSV files found for product '{product}' in {individual_dir}\n")
 
         list_df = []
         for csv in all_csvs:
-            log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
+            log.info(f'\nMerging outputs for {product}. Loading: {csv}\n')
             with fs.open(csv, "rt") as f:
                 list_df.append(pd.read_csv(f))
     else:
@@ -328,7 +328,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         individual_files_pattern = os.path.join(temp_dir, f"{product}_*_*.csv")
         all_csvs = sorted(glob.glob(individual_files_pattern))
         if not all_csvs:
-            raise FileNotFoundError(f"No CSV files found for product '{product}' in {temp_dir}")
+            raise FileNotFoundError(f"\nNo CSV files found for product '{product}' in {temp_dir}\n")
         
         all_central_months = [_extract_central_month_year(fname) for fname in all_csvs]
 
@@ -337,7 +337,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
 
         list_df = []
         for csv in all_csvs:
-            log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
+            log.info(f'\nMerging outputs for {product}. Loading: {csv}\n')
             list_df.append(pd.read_csv(csv))
 
     # concatenate individual time steps dataframes
@@ -347,7 +347,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         # add threshold in the output dataframe
         joined[z_score_threshold_col] = z_score_threshold
         # outlier column --> 1==outlier, 0==not outlier
-        log.info('Find outliers')
+        log.info('\nFind outliers\n')
         # create outlier column
         joined[nodata_outlier_col] = (joined[nodata_z_score_col].abs() > z_score_threshold).astype(int)      
         joined[change_outlier_col] = (
@@ -357,7 +357,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         )
 
         # extract metadata from upstream ARD scenes if outlier detected 
-        log.info('Adding lineage ARD metadata')
+        log.info('\nAdding lineage ARD metadata\n')
         # get IDs of lineage ARD scenes
         joined[ard_lineage_ids_col] = joined.apply(
             lambda row: _get_lineage_ard_ids(
@@ -387,7 +387,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     # determine final output path
     _, output_file_path = _qaqc_summary_prod_output_paths(product, all_times_folder_descriptor, output_dir)
 
-    log.info(f"Writing merged CSV to {output_file_path}\n\n")
+    log.info(f"\nWriting merged CSV to {output_file_path}\n")
     _write_output(temp_output, output_file_path) # save in final destination
 
     return joined

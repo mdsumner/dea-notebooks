@@ -7,7 +7,7 @@ and generate summary plots for a given DEA product.
 Designed to run after distributed processing saves per-time-step CSVs in:
     <output_dir>/<individual_times_folder_descriptor>/
 
-Merged CSV and plots saved to:
+CSV and plots saved to:
     <output_dir>/<all_times_folder_descriptor>/
 
 License: The code in this module is licensed under the Apache License,
