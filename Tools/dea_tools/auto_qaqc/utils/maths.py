@@ -51,8 +51,8 @@ def _modified_z_score_cube(da, var):
     arr = da[var]
     
     # split current time step (focus of the analysis) and previous steps
-    prev = arr.isel(time=slice(0, -1)})
-    curr = arr.isel(time= -1})  
+    prev = arr.isel(time=slice(0, -1))
+    curr = arr.isel(time= -1)  
 
     median_prev = prev.median(dim='time', skipna=True)
     mad_prev = (prev - median_prev).abs().median(dim='time', skipna=True)

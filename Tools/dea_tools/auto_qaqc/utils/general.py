@@ -149,6 +149,8 @@ def _aggregate_df(group_df, names_cols_with_list, name_outlier_col):
 
 def _scan_classes(df, group_cols, startswith_key):
     """
+    OBSOLETE function created to work on a dataframe approach rather than current tile cubes approach.
+    
     Returns a nested dictionary:
     {
         (x, y): {variable: count of classes with at least one non zero value in all time steps}

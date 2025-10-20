@@ -1,6 +1,6 @@
 # nodata.py
 """
-Processing functions for missing data QA/QC
+Processing functions for QA/QC
 """
 
 import os
@@ -9,7 +9,7 @@ import pandas as pd
 import numpy as np
 import logging
 from datetime import datetime
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import datacube
 import fsspec
 
@@ -19,7 +19,6 @@ from utils.general import (
     _check_missing_years_from_central_dates,
     _adjust_time_range_with_previous,
     _get_start_end,
-    _scan_classes,
 )
 from utils.maths import _compute_median_mad, _modified_z_score, _modified_z_score_cube
 from utils.io import _is_s3,_nodata_output_paths,_write_output
@@ -71,7 +70,7 @@ logging.basicConfig(
 
 
 
-def _nodata_stats_one_slice(da, var, xy_combo, row=None):
+def _nodata_stats_one_slice(da, var, xy_combo, tile_id=None, row=None):
     """
     Extract missing data information for a given variable in an xarray dataset.
     If `row` is provided, update it with new keys (skip existing ones).
@@ -104,7 +103,10 @@ def _nodata_stats_one_slice(da, var, xy_combo, row=None):
         x_col: xy_combo[0],
         y_col: xy_combo[1],
     }
-    
+    if tile_id:
+        new_data[dataset_id_col] = tile_id
+
+    # this flexible feature below is not currently used by any part of the pipeline, but could be useful in the future
     if row is None: # row item not provided, return the new data extracted above
         row = new_data
     else: # if row exists, update only missing keys
@@ -118,6 +120,7 @@ def _nodata_stats_one_slice(da, var, xy_combo, row=None):
 
 def _class_ratio_one_slice(da, var, value):
     """
+    Count the ratio of pixels having a specific value
     """
     arr = da[var]
 
@@ -130,6 +133,8 @@ def _class_ratio_one_slice(da, var, value):
 
 def _process_product_one_tile_cube(product, time_range, xy_combo):
     """
+    Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using modified z-score.
+    If the cube has only one time step. It is assumed that it's the time step of interest and no z-score related stats are computed, only a simple no-data ratio.
     """
     log = logging.getLogger(__name__)
 
@@ -145,6 +150,8 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     while True:  # while attempt <= 20:
         try: # sometimes reading the datasets from S3 fails (probably too many requests)
             datasets = [ds for ds in datasets if _extract_spatial_index(ds)==xy_combo]
+            # get ID of dataset from time range of interest(i.e. NOT the previous years tiles)
+            tile_id = max(datasets, key=lambda ds: ds.time.begin).id
             break # stop while loop 
         except:
             attempt += 1
@@ -161,11 +168,10 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
     # if only one time step, assumed it's only the current time step of interest, return only no-data count
     if len(combined_all.time) == 1: 
-        log.info("\nOnly one time step, proceed with simple no-data count\n")
+        log.info(f"\nOnly one time step, proceed with simple no-data count, {product} {time_range} {xy_combo}\n")
         for var in combined_all.data_vars:
-            new_row = _nodata_stats_one_slice(combined_all, var, xy_combo)
+            new_row = _nodata_stats_one_slice(combined_all, var, xy_combo, tile_id)
             rows.append(new_row)
-            log.info(f"{product} {time_range}: Processed tile {xy_combo} {var}")
         return pd.DataFrame(rows)
 
     # ---------------------------------------------------------------------------------------------
@@ -175,9 +181,9 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     
     # for z-score of no data is the same procedure, whether product is categorical or continuos 
     for var in combined_all.data_vars:
-        log.info(f"\n Modified z score for no-data. Band: {var}\n")
+        log.info(f"\n Modified z score for no-data. Band: {band} -- {xy_combo}\n")
         # get nodata current year
-        new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var, xy_combo) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
+        new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var, xy_combo, tile_id) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
 
         # add median, MAD, and list of nodata count previous years to row
         nodata_ratios_previous = [
@@ -194,7 +200,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
         
         # classes z score for categorical product
         if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
-            log.info(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- band: {var}\n")
+            log.info(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- Band: {var} {xy_combo}\n")
             # get classes in the cube (current step and previous ones)
             tot_classes = np.unique(combined_all[var])
             # remove no-data value, already counted above
@@ -229,7 +235,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
         # z score for pixel value change detection (no-dat is included to pick pixels' shifts in data/no-data)
         else:
-            log.info(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- band: {var}\n")
+            log.info(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- Band: {var} -- {xy_combo}\n")
             new_row[cont_change_z_score_col] = _modified_z_score_cube(combined_all, var)
 
 
@@ -266,22 +272,34 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
     # run analyses in parallel per tile
     with ThreadPoolExecutor(max_workers=20) as executor:
         futures = [
-            executor.submit(_process_product_one_tile_cube, product, time_range, xy_combo)
+            executor.submit(_process_product_one_tile_cube, product, complete_time_range, xy_combo)
             for xy_combo in xy_combos
         ]
-        list_df = [f.result() for f in futures]
+        
+        list_df = []
+        for i, future in enumerate(as_completed(futures), start=1):
+            result = future.result()
+            list_df.append(result)
+            log.info(f"Completed {i}/{len(futures)} tiles")
 
     # join all df from all tiles
     df_all_tiles = pd.concat(list_df, ignore_index=True)
 
+    # add columns with fixed values across all rows
+    df_all_tiles[product_col] = product
 
-    ### TO_DO: add columns with fixed values across all tiles
+    year_start, year_end, time_start, time_end = _get_start_end(time_range)
+    df_all_tiles[time_start_col] = time_start
+    df_all_tiles[time_end_col] = time_end
+    df_all_tiles[year_start_col] = year_start
+    df_all_tiles[year_end_col] = year_end
 
-
-
-
-
-
+    # each time step is saved in a temporary directory and joined later in the pipeline
+    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+    df_all_tiles.to_csv(temp_output, index=False)
+    log.info(f"[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n\n")
+    
+    return temp_output
 
 
 

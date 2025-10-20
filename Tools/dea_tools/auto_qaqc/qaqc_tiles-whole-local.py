@@ -1,7 +1,17 @@
 # nodata_count-whole-local.py
 """
-Tools for assessing missing data (NaNs and NoData values) in DEA datasets
+Tools for assessing outliers in missing data (NaNs and NoData values)
+and in change detection (categorical and continuous data) in DEA datasets
 over specified time ranges using local parallel processing.
+
+Outliers are identified using modified z score calculated on data from the previous 
+five time steps. For missing data, the modified z score is applied to the ratio of 
+pixels being no-data for each tile, using the previous five time steps to retrieve median and MAD and the current time step value for the final modified z score computation. 
+For categorical data (e.g. Land Cover), the approach is similar but applied to all classes present
+in the "tile cubes" containing the time step of interes and the previous five. Then the mean
+of the modified z score of all classes is calculated and returned.
+For continuos data, the modified z score is computed per pixel across "tile cubes" and the averaged
+to obtain one value per tile.
 
 This is not intended for use in distributed computing environments
 (such as Kubernetes or Argo Workflows). Other scritps were developed for this application
@@ -11,29 +21,37 @@ Key Features:
 -------------
 - Count missing data pixels within tiles for each product, band, and time period.
 - Specific time periods can be defined, otherwise all available time periods are included.
-- Process time steps in parallel, and tiles within time steps in series.
+- Process time steps in parallel.
+- Process "tile cubes" in parallel.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
-  from main analysis and output average figures. It still checks these bands for unexpected missing values.
+  from main analysis and output figures (which report an average across all other bands).
+  It still checks these bands for unexpected missing values.
 - Supports detection of problematic tiles using the modified z-score:
   *Compares current missing ratio (x) to previous years (median, MAD) using: 0.6745*(x - median) / MAD
+   If MAD is zero, fall back to use a very small float to allow division.
   *Tiles with a |z| value above a the provided threshold are flagged as outliers.
    This indicates an unusual ratio of missing data points in either direction,
    either considerably more or considerably fewer than expected.
    Outlier tiles are marked in the output figure with a dot symbol overlay.
+  *A similar approach is followed for identifying tiles with potential problematic change in pixel categorical values.
+   With the difference of a mean modified z-score of all classes being compared with the threshold provided.
+   For continous data, the modified z-score is calculated per pixel and then the mean across all pixels
+   is calculated anf compared with the threshold.
   *If a tile is identified to be an outlier, its lineage ARD scenes number and metadata are extracted.
    ARD lineage is retrived automatically, unless a specific ARD product is provided.
 - Saves intermediate CSV outputs in a temporary folder.
 - Saves final CSV output summarising a product missing data for every tile and time step.
 - Visualises missing data distributions using spatial grid plots, saved as .png files.
   The figures show a mean of missing data across all bands of a product for each time step.
-- Exports vector file (GeoJSON) representing tile grid containing missing data ratio, outlier flag, and lineage metadata.
+- Exports vector file (GeoJSON) representing tile grid containing all info extracted,
+  including outlier flags, and lineage metadata.
 - Work for local output destinations.
 
 Output Structure:
 -----------------
 - A merged CSV file for all time periods and tiles
-- .png plots visualising missing ratio by tile (all bands averaged, expect qa ones)
-- CSV with datasets showing inconsistent missing values across bands
+- .png plots visualising results by tile (all bands averaged, expect qa ones)
+- CSV with datasets showing details and maintaining information from all bands
 
 License:
 --------
@@ -53,7 +71,7 @@ here: https://gis.stackexchange.com/questions/tagged/open-data-cube).
 If you would like to report an issue with this script, you can file one on
 GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 
-Last modified: September 2025
+Last modified: October 2025
 """
 
 import click
@@ -147,7 +165,7 @@ def process_product(
     """
     Run a full missing data QA/QC workflow for a given DEA product.
     - Loads datasets for each time range.
-    - Computes missing data statistics per band and tile.
+    - Computes missing data and change detection statistics per band and tile.
     - Merges results across time.
     - Generates CSV summaries and spatial grid plots.
     - Saves outputs locally or to S3.

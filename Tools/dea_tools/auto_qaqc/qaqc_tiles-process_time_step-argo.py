@@ -1,16 +1,24 @@
 # nodata_count-process_time_step-argo.py
 """
-First step for assessing missing data (NaNs and NoData values) in DEA datasets
-over a specified time range.
+First step for QA/QC analysis of DEA datasets over a specified time range.
 
 This script is designed for distributed execution (e.g., one pod per time range in Argo Workflows).
-It computes missing data statistics for a single product and time range, and it is meant to save results 
+It computes QA/QC statistics for a single product and time range, and it is meant to save results 
 to a shared output directory.
+
 Supports detection of problematic tiles using the modified z-score:
   *Compares current missing ratio (x) to previous years (median, MAD) using: 0.6745*(x - median) / MAD
+   MAD is zero, fall back to use a very small float to allow division
   *Tiles with a |z| value above a the provided threshold are flagged as outliers.
    This indicates an unusual ratio of missing data points in either direction,
    either considerably more or considerably fewer than expected.
+   Outlier tiles are marked in the output figure with a dot symbol overlay.
+  *A similar approach is followed for identifying tiles with potential problematic change in pixel categorical values.
+   With the difference of a mean modified z-score of all classes being compared with the threshold provided.
+   For continous data, the modified z-score is calculated per pixel and then the mean across all pixels
+   is calculated anf compared with the threshold.
+  *If a tile is identified to be an outlier, its lineage ARD scenes number and metadata are extracted.
+   ARD lineage is retrived automatically, unless a specific ARD product is provided.
 
 License:
 --------
