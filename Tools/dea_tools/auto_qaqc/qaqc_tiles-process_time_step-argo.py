@@ -43,7 +43,7 @@ Last modified: September 2025
 """
 import click
 import tempfile
-from processing.nodata import _process_product_one_time_range
+from processing.qaqc_tiles import _process_product_one_time_range
 from config.constants import individual_times_folder_descriptor
 from utils.io import _nodata_output_paths, _write_output
 from utils.dc import _generate_time_ranges

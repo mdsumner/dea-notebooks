@@ -82,8 +82,8 @@ import geopandas as gpd
 from multiprocessing import Pool
 
 from utils.dc import _generate_time_ranges
-from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
-from plotting.qaqc_tile_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
+from processing.qaqc_tiles import _process_product_one_time_range, _merge_all_times_outputs
+from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
 from config.constants import LS_C3_expanded_grid
 
 @click.command()

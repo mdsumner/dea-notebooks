@@ -30,8 +30,8 @@ Last modified: August 2025
 import tempfile
 import click
 
-from processing.nodata import _merge_all_times_outputs
-from plotting.qaqc_tile_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
+from processing.qaqc_tiles import _merge_all_times_outputs
+from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
 
 
 @click.command()
