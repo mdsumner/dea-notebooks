@@ -43,6 +43,7 @@ Last modified: September 2025
 """
 import click
 import tempfile
+import geopandas as gpd
 from processing.qaqc_tiles import _process_product_one_time_range
 from config.constants import individual_times_folder_descriptor, LS_C3_expanded_grid
 from utils.io import _qaqc_summary_prod_output_paths, _write_output
