@@ -11,9 +11,8 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
 import logging
 
-from utils.io import _is_s3, _nodata_output_paths, _write_output, _save_plot
-from utils.general import _aggregate_df
-from processing.nodata import _nodata_same_for_all_bands
+from utils.io import _is_s3, _qaqc_summary_prod_output_paths, _write_output, _save_plot
+from utils.general import _aggregate_df, _nodata_same_for_all_bands
 
 from config.constants import (
     all_times_folder_descriptor, 
@@ -27,8 +26,11 @@ from config.constants import (
     missing_ratio_col,
     time_start_col,
     time_end_col,
-    outlier_col,
+    nodata_outlier_col,
+    change_outlier_col,
     nodata_z_score_col,
+    cat_change_z_score_col,
+    cont_change_z_score_col,
     z_score_threshold_col,
     median_missing_ratio_col,
     mad_missing_ratio_col,
@@ -56,23 +58,7 @@ def _get_grid_and_add_results(df):
     # merge grid with values on tile coordinates
     # this part decides what columns are included in ouptu GeoJSON
     merged = gdf.merge(
-        df[
-            [x_tile_col, y_tile_col, missing_ratio_col]
-            + (
-                [
-                    outlier_col,
-                    past_missing_ratio_col,
-                    median_missing_ratio_col,
-                    mad_missing_ratio_col,
-                    nodata_z_score_col,
-                    z_score_threshold_col,
-                ]
-                + ard_metadata_list_cols
-                + ard_metadata_mean_cols
-                if outlier_col in df.columns
-                else []
-            )
-        ],
+        df,
         left_on=[ix_col, iy_col],
         right_on=[x_tile_col, y_tile_col],
         how="left",
@@ -81,18 +67,16 @@ def _get_grid_and_add_results(df):
 
 
 
-def _plot_missing_grid(df, vmax=1, title=None):
+def _plot_missing_grid(df, col_to_plot, outlier_col, vmax=1, title=None):
     """
     Generates a grid plot of missing data ratios across tiles.
     """
     if {x_col, y_col}.issubset(df.columns):
         x_tile_col, y_tile_col = x_col, y_col
-    elif {path_col, row_col}.issubset(df.columns):
-        x_tile_col, y_tile_col = path_col, row_col
     else:
-        raise ValueError("dataframe must contain either (x,y) or (path,row) columns")
+        raise ValueError("dataframe must contain (x,y) columns")
 
-    pivot = df.pivot(index=y_tile_col, columns=x_tile_col, values=missing_ratio_col)
+    pivot = df.pivot(index=y_tile_col, columns=x_tile_col, values=col_to_plot)
     pivot = pivot.sort_index(ascending=False)
     pivot = pivot.sort_index(axis=1)
 
@@ -151,7 +135,7 @@ def _plot_missing_grid(df, vmax=1, title=None):
     ax.grid(which='minor', color='gray', linestyle='--', linewidth=0.5)
     ax.tick_params(which='minor', bottom=False, left=False)
 
-    fig.colorbar(cax, ax=ax, label=missing_ratio_col)
+    fig.colorbar(cax, ax=ax, label=col_to_plot)
 
     if title:
         ax.set_title(title)
@@ -162,7 +146,7 @@ def _plot_missing_grid(df, vmax=1, title=None):
 
 
 
-def _plot_and_save_summary(
+def _nodata_plot_and_save_summary(
     product,
     df,
     output_dir, 
@@ -171,21 +155,21 @@ def _plot_and_save_summary(
     exclude_band=None,
 ):
     """
-    Create and save plots for each product-time range combination:
-    - Mean missing ratio across main bands
+    Create and save grids for each product-time_range combination:
+    - Mean missing ratio across main bands per tile, outliers highlighted with dots drawn over tiles
     - Optional plot for excluded band if it has missing data (e.g., quality bands such as 'qa' for FCP and 'count' for geoMAD are excluded except if there are missing data)
     Outputs: PNG figure and GeoJSON file.
     """
     log = logging.getLogger(__name__)
 
     # get same folder where joined no_data count CSV was saved
-    output_dir, _ = _nodata_output_paths(product,all_times_folder_descriptor,output_dir)
+    output_dir, _ = _qaqc_summary_prod_output_paths(product,all_times_folder_descriptor,output_dir)
 
     # group by product and time (ignore variable for now)
     grouped = df.groupby([product_col, time_start_col, time_end_col])
 
     for (product, t_start, t_end), group_df in grouped:
-        log.info(f"processing product={product}, time={t_start} to {t_end}")
+        log.info(f"no-data plots for product={product}, time={t_start} to {t_end}")
 
         # check for consistency and trigger csv output if inconsistent
         _nodata_same_for_all_bands(group_df, temp_dir, output_dir, exclude_band)
@@ -201,7 +185,7 @@ def _plot_and_save_summary(
             raise ValueError('Could not determine tile columns (expected x/y)')
         
         # calculate mean missing across bands
-        if outlier_col in group_df.columns:
+        if nodata_outlier_col in group_df.columns:
             cols_to_include = (
                 [
                     x_tile_col,
@@ -209,7 +193,7 @@ def _plot_and_save_summary(
                     missing_ratio_col,
                     nodata_z_score_col,
                     z_score_threshold_col,
-                    outlier_col,
+                    nodata_outlier_col,
                     past_missing_ratio_col,
                     median_missing_ratio_col,
                     mad_missing_ratio_col,
@@ -220,7 +204,7 @@ def _plot_and_save_summary(
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
                 names_cols_with_list=ard_metadata_list_cols+[past_missing_ratio_col],
-                name_outlier_col=outlier_col,
+                name_outlier_col=nodata_outlier_col,
             )
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False).agg(agg_dict)[cols_to_include]
 
@@ -241,14 +225,67 @@ def _plot_and_save_summary(
 
         # plot and save main bands
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}\nvmax {vmax}"
-        log.info(f"Plotting mean missing ratio: {title}")
-        fig = _plot_missing_grid(mean_df, vmax=vmax, title=title)
+        log.info(f"Plotting: {title}")
+        fig = _plot_missing_grid(mean_df, missing_ratio_col, nodata_outlier_col, vmax=vmax, title=title)
         _save_plot(fig, f"mean_missing_{safe_filename}_vmax{vmax}.png", output_dir, temp_dir)
 
         # plot and save excluded band if there is missing data (which shouldn't happen and requires investigation)
         if not exclude_rows.empty and not (exclude_rows[missing_ratio_col] == 0).all():
             excl_title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}\nvmax {vmax}"
-            log.info(f"Plotting excluded band with missing data: {excl_title}")
-            fig = _plot_missing_grid(exclude_rows, vmax=vmax, title=excl_title)
+            log.info(f"Plotting: {excl_title}")
+            fig = _plot_missing_grid(exclude_rows, missing_ratio_col, nodata_outlier_col, vmax=vmax, title=excl_title)
             _save_plot(fig, f"{exclude_band}_{safe_filename}_vmax{vmax}.png", output_dir, temp_dir)
 
+
+
+def _change_plot_and_save_summary(
+    product,
+    df,
+    output_dir, 
+    temp_dir,
+):
+    """
+    Create and save grids for each product-time_range-band combination:
+    - Modified z-score per tile, outliers highlighted with dots drawn over tiles
+    Outputs: PNG figure and GeoJSON file.
+    """
+    log = logging.getLogger(__name__)
+
+    if change_outlier_col not in df.columns:
+        # change detection column are only functional to detecting outlier, 
+        # no columns present if outlier detection was not activated
+        return # do nothing
+
+    # get same folder where joined no_data count CSV was saved
+    output_dir, _ = _qaqc_summary_prod_output_paths(product,all_times_folder_descriptor,output_dir)
+
+    # group by product-time-band combos
+    grouped = df.groupby([product_col, time_start_col, time_end_col, variable_col])
+
+    for (product, t_start, t_end, band), group_df in grouped:
+        log.info(f"change detection modified z score for product={product}, time={t_start} to {t_end}, band={band}")
+
+        # determine tile columns
+        if {x_col, y_col}.issubset(group_df.columns):
+            x_tile_col, y_tile_col = x_col, y_col
+        else:
+            raise ValueError('Could not determine tile columns (expected x/y)')
+        
+        # outputs
+        safe_filename = f"{product}_{band}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
+
+        # generate GeoJSON
+        log.info(f"Creating GeoJSON change detection: {safe_filename}")
+        geojson_temp_path = os.path.join(temp_dir, f"change_detection_{safe_filename}.geojson")
+        
+        _get_grid_and_add_results(group_df).to_file(geojson_temp_path, driver='GeoJSON') # create and save figure
+
+        geojson_output_path = f"{output_dir}/plots/change_detection_{safe_filename}.geojson" if _is_s3(output_dir) else os.path.join(output_dir, 'plots', f"change_detection_{safe_filename}.geojson")
+        _write_output(geojson_temp_path, geojson_output_path) # save in final destination
+
+        # plot and save main bands
+        title = f"{product}\nchange detection modified z scores\nband={band}\n{t_start} to {t_end}"
+        log.info(f"Plotting: {title}")
+        col_to_plot = cat_change_z_score_col if cat_change_z_score_col in group_df.columns else cont_change_z_score_col
+        fig = _plot_missing_grid(group_df, col_to_plot, change_outlier_col, vmax=None, title=title) # vmax set to None --> trigger default behaviour for vmax
+        _save_plot(fig, f"change_detection_{safe_filename}.png", output_dir, temp_dir)

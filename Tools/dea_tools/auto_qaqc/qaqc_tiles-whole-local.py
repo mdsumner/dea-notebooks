@@ -41,8 +41,9 @@ Key Features:
    ARD lineage is retrived automatically, unless a specific ARD product is provided.
 - Saves intermediate CSV outputs in a temporary folder.
 - Saves final CSV output summarising a product missing data for every tile and time step.
-- Visualises missing data distributions using spatial grid plots, saved as .png files.
+- Visualises results using spatial grid plots, saved as .png files.
   The figures show a mean of missing data across all bands of a product for each time step.
+  For change detection, modified z scores of all bands are visualised separately.
 - Exports vector file (GeoJSON) representing tile grid containing all info extracted,
   including outlier flags, and lineage metadata.
 - Work for local output destinations.
@@ -81,7 +82,7 @@ from multiprocessing import Pool
 
 from utils.dc import _generate_time_ranges
 from processing.nodata import _process_product_one_time_range, _merge_all_times_outputs
-from plotting.nodata_plots import _plot_and_save_summary
+from plotting.nodata_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
 from config.constants import LS_C3_expanded_grid
 
 @click.command()
@@ -267,13 +268,19 @@ def process_product(
             lineage_ard_products=manual_lineage_ard_names,
         )
 
-        _plot_and_save_summary(  # this will also save a geojson file
+        # output grids for missing data analysis
+        _nodata_plot_and_save_summary(  # this will also save a geojson file
             product,
             no_data_count_df,
             output_dir,
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
+        )
+
+        # output grids for change detection
+        _change_plot_and_save_summary(
+            
         )
 
 

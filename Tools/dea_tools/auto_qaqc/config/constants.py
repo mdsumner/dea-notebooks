@@ -40,7 +40,8 @@ y_col = 'y'
 path_col = 'path'
 row_col = 'row'
 z_score_threshold_col = 'z_score_threshold'
-outlier_col = 'outlier'
+nodata_outlier_col = 'outlier_missing_data'
+change_outlier_col = 'outlier_change_detection'
 past_missing_ratio_col = 'past_missing_ratio'
 median_missing_ratio_col = 'median_missing_ratio'
 mad_missing_ratio_col = 'mad_missing_ratio'
@@ -61,7 +62,6 @@ fmask_cloud_shadow_list_col = 'fmask_cloud_shadow_list'
 fmask_cloud_shadow_mean_col = 'fmask_cloud_shadow_mean'
 fmask_snow_list_col = 'fmask_snow_list'
 fmask_snow_mean_col = 'fmask_snow_mean'
-categ_classes_ratio_col = 'ratio_class_'
 
 # Dictionary with all possible values of categorical products (for each band), except no-data
 dea_prod_classes = {

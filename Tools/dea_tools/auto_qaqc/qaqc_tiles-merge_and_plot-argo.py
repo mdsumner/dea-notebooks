@@ -31,7 +31,7 @@ import tempfile
 import click
 
 from processing.nodata import _merge_all_times_outputs
-from plotting.nodata_plots import _plot_and_save_summary
+from plotting.nodata_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
 
 
 @click.command()
@@ -111,13 +111,19 @@ def merge_and_plot(
             lineage_ard_products=manual_lineage_ard_names,
         )
 
-        _plot_and_save_summary(
+        # output grids for missing data analysis
+        _nodata_plot_and_save_summary(
             product,
             no_data_count_df,
             output_dir,
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
+        )
+
+        # output grids for change detection
+        _change_plot_and_save_summary(
+            
         )
 
 

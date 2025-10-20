@@ -25,7 +25,7 @@ def _is_s3(path):
 
 
 
-def _nodata_output_paths(product,folder_descriptor,output_dir,time_start=None,time_end=None):
+def _qaqc_summary_prod_output_paths(product,folder_descriptor,output_dir,time_start=None,time_end=None):
     """
     Used in no-data count pipeline.
     Constructs output folder path and CSV file path based on product, time range, and defined output main directory.

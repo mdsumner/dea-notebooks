@@ -22,7 +22,7 @@ from utils.general import (
 )
 from utils.maths import _compute_median_mad, _modified_z_score, _modified_z_score_cube
 from utils.io import _is_s3,_nodata_output_paths,_write_output
-from utils.dc import _extract_spatial_index, _get_lineage_ard_ids
+from utils.dc import _extract_spatial_index, _get_lineage_ard_ids, _extract_gqa_and_fmask
 
 from config.constants import individual_times_folder_descriptor, all_times_folder_descriptor, dea_prod_classes
 
@@ -43,25 +43,15 @@ from config.constants import (
     time_start_col,
     time_end_col,
     z_score_threshold_col,
-    outlier_col,
+    nodata_outlier_col,
+    change_outlier_col,
     nodata_z_score_col,
     cat_change_z_score_col,
     cont_change_z_score_col,
     ard_lineage_ids_col,
     ard_lineage_count_col,
-    gqa_mean_list_col,
-    gqa_mean_mean_col,
-    fmask_clear_list_col,
-    fmask_clear_mean_col,
-    fmask_cloud_list_col,
-    fmask_cloud_mean_col,
-    fmask_water_list_col,
-    fmask_water_mean_col,
-    fmask_cloud_shadow_list_col,
-    fmask_cloud_shadow_mean_col,
-    fmask_snow_list_col,
-    fmask_snow_mean_col,
 )
+
 
 logging.basicConfig(
     level=logging.INFO,  
@@ -303,90 +293,15 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
 
 
 
-def _extract_gqa_and_fmask(df):
-    """
-    For each row in df['ard_lineage_ids'] generated in processing/nodata.py, extract:
-      - list and mean of gqa:mean_xy
-      - list and mean of fmask values
-    Returns four lists, to be added as columns in df
-    """
-    dc = datacube.Datacube(app='extract_gqa_and_fmask')
-    
-    # prepare lists that will be used to populate df, with None as value all rows initially
-    n = len(df)
-    gqa_lists, gqa_mean = [None]*n, [None]*n
-    clear_lists, clear_mean = [None]*n, [None]*n
-    cloud_lists, cloud_mean = [None]*n, [None]*n
-    water_lists, water_mean = [None]*n, [None]*n
-    shadow_lists, shadow_mean = [None]*n, [None]*n
-    snow_lists, snow_mean = [None]*n, [None]*n
-
-    for idx, row in df.iterrows():
-        if row[outlier_col] != 1:
-            continue  # skip non-outliers
-
-        ids = row[ard_lineage_ids_col]
-        gqa_vals, clear_vals, cloud_vals, water_vals, shadow_vals, snow_vals = [], [], [], [], [], []
-
-        for i in ids:
-            props = dc.index.datasets.get(i).metadata_doc['properties']
-            gqa_vals.append(props['gqa:mean_xy'])
-            clear_vals.append(props['fmask:clear'])
-            cloud_vals.append(props['fmask:cloud'])
-            water_vals.append(props['fmask:water'])
-            shadow_vals.append(props['fmask:cloud_shadow'])
-            snow_vals.append(props['fmask:snow'])
-
-        # add outlier metadata in the lists at same position of corresponding df row
-        gqa_lists[idx] = gqa_vals
-        clear_lists[idx] = clear_vals
-        cloud_lists[idx] = cloud_vals
-        water_lists[idx] = water_vals
-        shadow_lists[idx] = shadow_vals
-        snow_lists[idx] = snow_vals
-
-        # convert to floats, to avoid dtype error
-        gqa_vals = np.array(gqa_vals, dtype='float64')
-        clear_vals = np.array(clear_vals, dtype='float64')
-        cloud_vals = np.array(cloud_vals, dtype='float64')
-        water_vals = np.array(water_vals, dtype='float64')
-        shadow_vals = np.array(shadow_vals, dtype='float64')
-        snow_vals = np.array(snow_vals, dtype='float64')
-
-        # add mean values
-        gqa_mean[idx] = np.nanmean(gqa_vals)
-        clear_mean[idx] = np.nanmean(clear_vals)  
-        cloud_mean[idx] = np.nanmean(cloud_vals)  
-        water_mean[idx] = np.nanmean(water_vals)  
-        shadow_mean[idx] = np.nanmean(shadow_vals)  
-        snow_mean[idx] = np.nanmean(snow_vals)  
-
-    return {
-        gqa_mean_list_col: gqa_lists,
-        gqa_mean_mean_col: gqa_mean,
-        fmask_clear_list_col: clear_lists,
-        fmask_clear_mean_col: clear_mean,
-        fmask_cloud_list_col: cloud_lists,
-        fmask_cloud_mean_col: cloud_mean,
-        fmask_water_list_col: water_lists,
-        fmask_water_mean_col: water_mean,
-        fmask_cloud_shadow_list_col: shadow_lists,
-        fmask_cloud_shadow_mean_col: shadow_mean,
-        fmask_snow_list_col: snow_lists,
-        fmask_snow_mean_col: snow_mean,
-    }
-
-
-
 def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None, lineage_ard_products=None):
     """
     Merges all individual time range CSVs into a single output.
-    Automatically handles local filesystem or S3 based on output_dir.
     Use lineage_ard_products for datasets that do not include lineage (e.g. Land Cover) 
     """
     log = logging.getLogger(__name__)
     is_s3 = _is_s3(output_dir)
 
+    # get list of all dataframes of all time steps of interest
     if is_s3:
         # S3 bucket
         individual_dir, _ = _nodata_output_paths(product, individual_times_folder_descriptor, output_dir) #individual times folder path
@@ -402,7 +317,6 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
             log.info(f'Merging outputs for {product}. Loading: {csv}\n\n')
             with fs.open(csv, "rt") as f:
                 list_df.append(pd.read_csv(f))
-
     else:
         # local filesystem
         individual_files_pattern = os.path.join(temp_dir, f"{product}_*_*.csv")
@@ -429,7 +343,12 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         # outlier column --> 1==outlier, 0==not outlier
         log.info('Find outliers')
         # create outlier column
-        joined[outlier_col] = (joined[nodata_z_score_col].abs() > z_score_threshold).astype(int)
+        joined[nodata_outlier_col] = (joined[nodata_z_score_col].abs() > z_score_threshold).astype(int)      
+        joined[change_outlier_col] = (
+            (joined[cat_change_z_score_col].abs() > z_score_threshold).astype(int)
+            if cat_change_z_score_col in joined.columns
+            else (joined[cont_change_z_score_col].abs() > z_score_threshold).astype(int)
+        )
 
         # extract metadata from upstream ARD scenes if outlier detected 
         log.info('Adding lineage ARD metadata')
@@ -466,73 +385,3 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     _write_output(temp_output, output_file_path) # save in final destination
 
     return joined
-
-
-
-def _nodata_same_for_all_bands(
-    df, 
-    temp_dir,
-    output_dir,
-    exclude_band=None, # e.g. for FCP is 'qa', for geoMAD is 'count', these are values we don't expect any pixels being no-data 
-):
-    """
-    Checks consistency of missing data across bands for each dataset.
-    """
-    log = logging.getLogger(__name__)
-
-    # check exclude_band exists in the column that lists all dataset variables
-    if exclude_band is not None and exclude_band not in df[variable_col].unique():
-        raise ValueError(f"Exclude_band '{exclude_band}' not found in column '{variable_col}'")
-
-    all_ids = df[dataset_id_col].unique() # get all IDs of the datasets (tiles)
-
-    if exclude_band: # if the input include a band to treat independently from the rest
-        non_excluded = df[df[variable_col] != exclude_band] # select all rows except the ones with variable/band to exclude
-        excluded = df[df[variable_col] == exclude_band] # select only the rows with the band to consider independently
-
-        # check that all "normal" bands have same amount of no-data pixels (e.g. check that red, green, blue, NIR, etc  ave same amount of missing data)
-        non_excluded_consistent = (
-            non_excluded.groupby(dataset_id_col)[total_missing_col]
-            .nunique() # take the unique no-data pixels counts
-            .eq(1) # check that there is only one unique number (i.e., all bands have same number of nodata pixels)
-        )
-
-        excluded_consistent = (
-            excluded.groupby(dataset_id_col)[total_missing_col]
-            .first()
-            .eq(0) # there shouldn't be any nodata in quality-related bands, return True if no-data count is zero
-        )
-
-        result_df = pd.DataFrame({
-            'non_excluded_consistent': non_excluded_consistent.reindex(all_ids, fill_value=False), # True if all non-excluded bands have same no-data count
-            'excluded_consistent': excluded_consistent.reindex(all_ids, fill_value=False) # True if excluded band has zero no-data
-        })
-        
-    else:
-        result_df = pd.DataFrame({
-            'non_excluded_consistent': df.groupby(dataset_id_col)[total_missing_col].nunique().eq(1),
-            'excluded_consistent': True # assign all True, basically skip the excluded band analysis
-        })
-
-    
-    # IDs where either consistency check fails: (non-excluded bands have equal counts) AND (excluded has no missing data) must both hold
-    failed_ids = result_df[~(result_df.all(axis=1))].index
-
-    if failed_ids.empty:
-        return True # all good
-        
-    else: # the rows where the check fails are extracted and saved as a CSV
-        log.info('Some datasets have different number of no-data pixels across their bands, check output csv for more information')
-        failed_rows = df[df[dataset_id_col].isin(failed_ids)]
-        product = failed_rows[product_col].iloc[0]
-        t_start, t_end = failed_rows[time_start_col].iloc[0].replace('/',''), failed_rows[time_end_col].iloc[0].replace('/','')
-        filename = f"{product}_{t_start}_{t_end}_nodata_consistency_issues.csv"
-        temp_filepath = os.path.join(temp_dir,filename)
-        failed_rows.to_csv(temp_filepath, index=False)
-        # move file to final directory
-        if _is_s3(output_dir):
-            output_file_path = f"{output_dir}/{filename}"
-        else:
-            output_file_path = os.path.join(output_dir, filename)
-        _write_output(temp_filepath,output_file_path)
-        return False

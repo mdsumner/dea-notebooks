@@ -8,6 +8,16 @@ import warnings
 import logging
 import pandas as pd
 
+from utils.io import _write_output, _is_s3
+
+from config.constants import (
+    variable_col,
+    dataset_id_col,
+    total_missing_col,
+    product_col,
+    time_start_col,
+    time_end_col,
+)
 
 def _get_start_end(time_range):
     """
@@ -174,3 +184,73 @@ def _scan_classes(df, group_cols, startswith_key):
         result[(x, y)][var] = count_above_zero
         
     return result
+
+
+
+
+def _nodata_same_for_all_bands(
+    df, 
+    temp_dir,
+    output_dir,
+    exclude_band=None, # e.g. for FCP is 'qa', for geoMAD is 'count', these are values we don't expect any pixels being no-data 
+):
+    """
+    Checks consistency of missing data across bands for each dataset.
+    """
+    log = logging.getLogger(__name__)
+
+    # check exclude_band exists in the column that lists all dataset variables
+    if exclude_band is not None and exclude_band not in df[variable_col].unique():
+        raise ValueError(f"Exclude_band '{exclude_band}' not found in column '{variable_col}'")
+
+    all_ids = df[dataset_id_col].unique() # get all IDs of the datasets (tiles)
+
+    if exclude_band: # if the input include a band to treat independently from the rest
+        non_excluded = df[df[variable_col] != exclude_band] # select all rows except the ones with variable/band to exclude
+        excluded = df[df[variable_col] == exclude_band] # select only the rows with the band to consider independently
+
+        # check that all "normal" bands have same amount of no-data pixels (e.g. check that red, green, blue, NIR, etc  ave same amount of missing data)
+        non_excluded_consistent = (
+            non_excluded.groupby(dataset_id_col)[total_missing_col]
+            .nunique() # take the unique no-data pixels counts
+            .eq(1) # check that there is only one unique number (i.e., all bands have same number of nodata pixels)
+        )
+
+        excluded_consistent = (
+            excluded.groupby(dataset_id_col)[total_missing_col]
+            .first()
+            .eq(0) # there shouldn't be any nodata in quality-related bands, return True if no-data count is zero
+        )
+
+        result_df = pd.DataFrame({
+            'non_excluded_consistent': non_excluded_consistent.reindex(all_ids, fill_value=False), # True if all non-excluded bands have same no-data count
+            'excluded_consistent': excluded_consistent.reindex(all_ids, fill_value=False) # True if excluded band has zero no-data
+        })
+        
+    else:
+        result_df = pd.DataFrame({
+            'non_excluded_consistent': df.groupby(dataset_id_col)[total_missing_col].nunique().eq(1),
+            'excluded_consistent': True # assign all True, basically skip the excluded band analysis
+        })
+
+    # IDs where either consistency check fails: (non-excluded bands have equal counts) AND (excluded has no missing data) must both hold
+    failed_ids = result_df[~(result_df.all(axis=1))].index
+
+    if failed_ids.empty:
+        return True # all good
+        
+    else: # the rows where the check fails are extracted and saved as a CSV
+        log.info('Some datasets have different number of no-data pixels across their bands, check output csv for more information')
+        failed_rows = df[df[dataset_id_col].isin(failed_ids)]
+        product = failed_rows[product_col].iloc[0]
+        t_start, t_end = failed_rows[time_start_col].iloc[0].replace('/',''), failed_rows[time_end_col].iloc[0].replace('/','')
+        filename = f"{product}_{t_start}_{t_end}_nodata_consistency_issues.csv"
+        temp_filepath = os.path.join(temp_dir,filename)
+        failed_rows.to_csv(temp_filepath, index=False)
+        # move file to final directory
+        if _is_s3(output_dir):
+            output_file_path = f"{output_dir}/{filename}"
+        else:
+            output_file_path = os.path.join(output_dir, filename)
+        _write_output(temp_filepath,output_file_path)
+        return False
