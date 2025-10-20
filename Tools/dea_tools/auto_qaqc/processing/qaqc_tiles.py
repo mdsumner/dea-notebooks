@@ -7,6 +7,7 @@ import os
 import glob
 import pandas as pd
 import numpy as np
+import xarray as xr
 import logging
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
