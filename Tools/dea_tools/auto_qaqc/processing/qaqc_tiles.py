@@ -21,7 +21,7 @@ from utils.general import (
     _get_start_end,
 )
 from utils.maths import _compute_median_mad, _modified_z_score, _modified_z_score_cube
-from utils.io import _is_s3,_nodata_output_paths,_write_output
+from utils.io import _is_s3,_qaqc_summary_prod_output_paths,_write_output
 from utils.dc import _extract_spatial_index, _get_lineage_ard_ids, _extract_gqa_and_fmask
 
 from config.constants import individual_times_folder_descriptor, all_times_folder_descriptor, dea_prod_classes
@@ -140,10 +140,15 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     while True:  # while attempt <= 20:
         try: # sometimes reading the datasets from S3 fails (probably too many requests)
             datasets = [ds for ds in datasets if _extract_spatial_index(ds)==xy_combo]
+            # the grid is an extended one, and not all products use all the tiles
+            # so, skip if x/y does not exist in product of interest, rtuner empty dataframe
+            if not datasets:
+                return pd.DataFrame()
             # get ID of dataset from time range of interest(i.e. NOT the previous years tiles)
             tile_id = max(datasets, key=lambda ds: ds.time.begin).id
             break # stop while loop 
-        except:
+        except Exception as e:
+            log.error(f"Error on attempt {attempt}: {e}", exc_info=True)
             attempt += 1
             log.info(f"Try n.{attempt} for accessing {product}, {time_range}, {xy_combo}...")
             continue
@@ -269,7 +274,8 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
         list_df = []
         for i, future in enumerate(as_completed(futures), start=1):
             result = future.result()
-            list_df.append(result)
+            if not result.empty:  # only append non-empty DataFrames (i.e. skip non-existing x/y combos)
+                list_df.append(result)
             log.info(f"Completed {i}/{len(futures)} tiles")
 
     # join all df from all tiles
@@ -304,7 +310,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     # get list of all dataframes of all time steps of interest
     if is_s3:
         # S3 bucket
-        individual_dir, _ = _nodata_output_paths(product, individual_times_folder_descriptor, output_dir) #individual times folder path
+        individual_dir, _ = _qaqc_summary_prod_output_paths(product, individual_times_folder_descriptor, output_dir) #individual times folder path
         fs, individual_path = fsspec.core.url_to_fs(individual_dir)  # setup filesystem and path for individual CSVs
 
         csv_pattern = f"{individual_path}/{product}_*_*.csv"
@@ -379,7 +385,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
     joined.to_csv(temp_output, index=False)
 
     # determine final output path
-    _, output_file_path = _nodata_output_paths(product, all_times_folder_descriptor, output_dir)
+    _, output_file_path = _qaqc_summary_prod_output_paths(product, all_times_folder_descriptor, output_dir)
 
     log.info(f"Writing merged CSV to {output_file_path}\n\n")
     _write_output(temp_output, output_file_path) # save in final destination
