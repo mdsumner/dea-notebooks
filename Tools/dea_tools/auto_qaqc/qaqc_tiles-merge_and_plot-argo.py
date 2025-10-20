@@ -103,7 +103,7 @@ def merge_and_plot(
         if manual_lineage_ard_names: # transform long string into list of individual string product names
             manual_lineage_ard_names = manual_lineage_ard_names.split(',')
         
-        no_data_count_df = _merge_all_times_outputs(
+        all_times_df = _merge_all_times_outputs(
             product, 
             temp_dir, 
             output_dir, 
@@ -114,7 +114,7 @@ def merge_and_plot(
         # output grids for missing data analysis
         _nodata_plot_and_save_summary(
             product,
-            no_data_count_df,
+            all_times_df,
             output_dir,
             temp_dir,
             vmax=vmax_nodata_ratio,
@@ -123,7 +123,10 @@ def merge_and_plot(
 
         # output grids for change detection
         _change_plot_and_save_summary(
-            
+            product,
+            all_times_df,
+            output_dir,
+            temp_dir,
         )
 
 

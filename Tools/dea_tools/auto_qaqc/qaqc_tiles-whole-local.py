@@ -260,7 +260,7 @@ def process_product(
         if manual_lineage_ard_names: # transform long string into list of individual string product names
             manual_lineage_ard_names = manual_lineage_ard_names.split(',')
             
-        no_data_count_df = _merge_all_times_outputs(  # this also saves the file as CSV
+        all_times_df = _merge_all_times_outputs(  # this also saves the file as CSV
             product, 
             temp_dir, 
             output_dir, 
@@ -271,7 +271,7 @@ def process_product(
         # output grids for missing data analysis
         _nodata_plot_and_save_summary(  # this will also save a geojson file
             product,
-            no_data_count_df,
+            all_times_df,
             output_dir,
             temp_dir,
             vmax=vmax_nodata_ratio,
@@ -280,7 +280,10 @@ def process_product(
 
         # output grids for change detection
         _change_plot_and_save_summary(
-            
+            product,
+            all_times_df,
+            output_dir,
+            temp_dir,
         )
 
 
