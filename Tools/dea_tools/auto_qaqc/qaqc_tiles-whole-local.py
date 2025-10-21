@@ -86,7 +86,15 @@ from multiprocessing import Pool
 from utils.dc import _generate_time_ranges
 from processing.qaqc_tiles import _process_product_one_time_range, _merge_all_times_outputs
 from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
-from config.constants import LS_C3_expanded_grid, individual_times_folder_descriptor
+from config.constants import (
+    LS_C3_expanded_grid, 
+    individual_times_folder_descriptor,
+    product_col,
+    time_start_col,
+    time_end_col,
+    year_start_col,
+    year_end_col,
+)
 
 @click.command()
 @click.option(

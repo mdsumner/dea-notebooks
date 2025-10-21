@@ -143,6 +143,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     # the grid is an extended one, and not all products use all the tiles
     # so, skip if x/y does not exist in product of interest, rtuner empty dataframe
     if len(datasets)==0:
+        log.info(f"\nThis tile {xy_combo} is not used in {product}")
         return pd.DataFrame()
     # get ID of dataset from time range of interest(i.e. NOT the previous years tiles)
     tile_id = max(datasets, key=lambda ds: ds.time.begin).id
@@ -253,7 +254,6 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(processName)s - %(levelname)s - %(message)s', force=True)
     log = logging.getLogger(__name__)
     input_params = locals()
     run_id = f"[{product}] [{time_range}] [{xy_combo}]"
