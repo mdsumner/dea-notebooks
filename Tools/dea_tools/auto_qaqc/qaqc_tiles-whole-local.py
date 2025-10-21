@@ -3,11 +3,12 @@
 """
 Tools for assessing outliers in missing data (NaNs and NoData values)
 and in change detection (categorical and continuous data) in DEA datasets
-over specified time ranges using local parallel processing.
+over specified time ranges in sequentially, and over all tiles using local parallel processing.
 
 Outliers are identified using modified z score calculated on data from the previous 
 five time steps. For missing data, the modified z score is applied to the ratio of 
-pixels being no-data for each tile, using the previous five time steps to retrieve median and MAD and the current time step value for the final modified z score computation. 
+pixels being no-data for each tile, using the previous five time steps to retrieve median and MAD and 
+the current time step value for the final modified z score computation. 
 For categorical data (e.g. Land Cover), the approach is similar but applied to all classes present
 in the "tile cubes" containing the time step of interes and the previous five. Then the mean
 of the modified z score of all classes is calculated and returned.
@@ -22,8 +23,8 @@ Key Features:
 -------------
 - Count missing data pixels within tiles for each product, band, and time period.
 - Specific time periods can be defined, otherwise all available time periods are included.
-- Process time steps in parallel.
-- Process "tile cubes" in parallel.
+- Process time steps in series.
+- Process tiles in parallel.
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output figures (which report an average across all other bands).
   It still checks these bands for unexpected missing values.
@@ -84,7 +85,7 @@ from multiprocessing import Pool
 from utils.dc import _generate_time_ranges
 from processing.qaqc_tiles import _process_product_one_time_range, _merge_all_times_outputs
 from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
-from config.constants import LS_C3_expanded_grid
+from config.constants import LS_C3_expanded_grid, individual_times_folder_descriptor
 
 @click.command()
 @click.option(
@@ -253,14 +254,36 @@ def process_product(
             all_time_ranges = _generate_time_ranges(product)
             z_scores = True
 
-        with Pool(processes=n_processes) as pool:
-            pool.starmap(
-                _process_product_one_time_range, [(product, time_range, xy_combos, temp_dir, all_time_ranges, z_scores) for time_range in time_ranges] 
+        # process time ranges sequentially (usually, only newly process time step is analysed so only one time range anyway)
+        for time_range in time_ranges: 
+            with Pool(processes=n_processes) as pool:
+                results = pool.starmap(
+                _process_product_one_time_range, [(product, time_range, xy_combo, all_time_ranges, z_scores) for xy_combo in xy_combos] 
             )
+            # extract dataframes (output path not needed here)
+            list_df_tiles = [res[0] for res in results]
+            # merge tiles from same time step into one df
+            df_all_tiles = pd.concat(list_df_tiles, ignore_index=True)
+            
+            # add columns with fixed values across all rows
+            df_all_tiles[product_col] = product
+        
+            year_start, year_end, time_start, time_end = _get_start_end(time_range)
+            df_all_tiles[time_start_col] = time_start
+            df_all_tiles[time_end_col] = time_end
+            df_all_tiles[year_start_col] = year_start
+            df_all_tiles[year_end_col] = year_end
+            
+            # save in temporary directory 
+            _, output_file_path = _qaqc_summary_prod_output_paths(product,individual_times_folder_descriptor,temp_dir,time_start=time_start,time_end=time_end)
+
+            df_all_tiles.to_csv(output_file_path, index=False)
+
 
         if manual_lineage_ard_names: # transform long string into list of individual string product names
             manual_lineage_ard_names = manual_lineage_ard_names.split(',')
             
+        # merge all time steps into one (to limit number of output CSVs)   
         all_times_df = _merge_all_times_outputs(  # this also saves the file as CSV
             product, 
             temp_dir, 

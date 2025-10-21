@@ -127,9 +127,6 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using modified z-score.
     If the cube has only one time step. It is assumed that it's the time step of interest and no z-score related stats are computed, only a simple no-data ratio.
     """
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(processName)s - %(levelname)s - %(message)s', force=True)
-    log = logging.getLogger(__name__)
-
     # individual instance every process to avoid issues accessing data
     dc = datacube.Datacube(
         app=f"{product}_{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
@@ -150,9 +147,9 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
             tile_id = max(datasets, key=lambda ds: ds.time.begin).id
             break # stop while loop 
         except Exception as e:
-            log.error(f"\nError on attempt {attempt}: {e}\n", exc_info=True)
+            print(f"\nError on attempt {attempt}: {e}\n", flush=True)
             attempt += 1
-            log.info(f"\nTry n.{attempt} for accessing {product}, {time_range}, {xy_combo}...\n")
+            print(f"\nTry n.{attempt} for accessing {product}, {time_range}, {xy_combo}...\n", flush=True)
             continue
         
     # join into cube
@@ -165,7 +162,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
     # if only one time step, assumed it's only the current time step of interest, return only no-data count
     if len(combined_all.time) == 1: 
-        log.info(f"\nOnly one time step, proceed with simple no-data count, {product} {time_range} {xy_combo}\n")
+        print(f"\nOnly one time step, proceed with simple no-data count, {product} {time_range} {xy_combo}\n", flush=True)
         for var in combined_all.data_vars:
             new_row = _nodata_stats_one_slice(combined_all, var, xy_combo, tile_id)
             rows.append(new_row)
@@ -178,7 +175,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     
     # for z-score of no data is the same procedure, whether product is categorical or continuos 
     for var in combined_all.data_vars:
-        log.info(f"\n Modified z score for no-data. Band: {band} -- {xy_combo}\n")
+        print(f"\n Modified z score for no-data. Band: {band} -- {xy_combo}\n", flush=True)
         # get nodata current year
         new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var, xy_combo, tile_id) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
 
@@ -197,7 +194,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
         
         # classes z score for categorical product
         if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
-            log.info(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- Band: {var} {xy_combo}\n")
+            print(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- Band: {var} {xy_combo}\n", flush=True)
             # get classes in the cube (current step and previous ones)
             tot_classes = np.unique(combined_all[var])
             # remove no-data value, already counted above
@@ -232,7 +229,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
         # z score for pixel value change detection (no-dat is included to pick pixels' shifts in data/no-data)
         else:
-            log.info(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- Band: {var} -- {xy_combo}\n")
+            print(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- Band: {var} -- {xy_combo}\n", flush=True)
             new_row[cont_change_z_score_col] = _modified_z_score_cube(combined_all, var)
 
 
@@ -245,9 +242,9 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
 
 
-def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, all_ranges_list=None, z_scores=False):
+def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores=False):
     """
-    Processes a single product over a specified time range. 
+    Processes a single product over a specified time range and tile. 
     If required, includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five (for both no-data and categorical classes)
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
@@ -267,38 +264,15 @@ def _process_product_one_time_range(product, time_range, xy_combos, temp_dir, al
         complete_time_range = _adjust_time_range_with_previous(all_ranges_list, time_range)
         log.info(f"\nCalculating modified Z score for [{run_id}], range of reference plus time step of interest: {complete_time_range}\n")
 
-    # run analyses in parallel per tile
-    with ThreadPoolExecutor(max_workers=20) as executor:
-        futures = [
-            executor.submit(_process_product_one_tile_cube, product, complete_time_range, xy_combo)
-            for xy_combo in xy_combos
-        ]
-        
-        list_df = []
-        for i, future in enumerate(as_completed(futures), start=1):
-            result = future.result()
-            if not result.empty:  # only append non-empty DataFrames (i.e. skip non-existing x/y combos)
-                list_df.append(result)
-            log.info(f"\nAnalysing tile {i}/{len(futures)}\n")
+    df_one_tile = _process_product_one_tile_cube(product, complete_time_range, xy_combo)
 
-    # join all df from all tiles
-    df_all_tiles = pd.concat(list_df, ignore_index=True)
-
-    # add columns with fixed values across all rows
-    df_all_tiles[product_col] = product
-
-    year_start, year_end, time_start, time_end = _get_start_end(time_range)
-    df_all_tiles[time_start_col] = time_start
-    df_all_tiles[time_end_col] = time_end
-    df_all_tiles[year_start_col] = year_start
-    df_all_tiles[year_end_col] = year_end
-
-    # each time step is saved in a temporary directory and joined later in the pipeline
-    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
-    df_all_tiles.to_csv(temp_output, index=False)
+    # each tile is saved in a temporary directory and joined later in the pipeline
+    _, _, time_start, time_end = _get_start_end(time_range)
+    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-"))
+    df_one_tile.to_csv(temp_output, index=False)
     log.info(f"\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n")
     
-    return temp_output
+    return df_one_tile, temp_output
 
 
 
