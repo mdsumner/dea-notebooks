@@ -32,6 +32,7 @@ Last modified: October 2025
 """
 import click
 import tempfile
+import pandas as pd
 from processing.qaqc_tiles import _process_product_one_time_range
 from config.constants import individual_times_folder_descriptor, LS_C3_expanded_grid
 from utils.io import _qaqc_summary_prod_output_paths, _write_output
@@ -149,22 +150,25 @@ def process_single_tile_time_step(
     with tempfile.TemporaryDirectory() as temp_dir:
         
         # just need to run fucntion which saves the df in the temporary directory provided
-        _, temp_csv = _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores)
+        df_one_tile, temp_csv = _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores)
 
-        # Determine final output path (filename)
-        _, final_output_path = _qaqc_summary_prod_output_paths(
-            product,
-            individual_times_folder_descriptor,
-            output_dir,
-            time_start=start_date,
-            time_end=end_date,
-            xy_combo=xy_combo,
-        )
-
-        # Write/move temp CSV to final output location
-        # assuming Argo workflow is used to iterate multipe time ranges and all tiles, 
-        # this saves a CSV per time_range-tile
-        _write_output(temp_csv, final_output_path)
+        # df_one_tile is empty if tile is not in the product (the references grid includes tiles outside main continent and they are not necessarily included in products)
+        # continue only if tile exists, do not save empty dataframe
+        if not df_one_tile.empty: 
+            # Determine final output path (filename)
+            _, final_output_path = _qaqc_summary_prod_output_paths(
+                product,
+                individual_times_folder_descriptor,
+                output_dir,
+                time_start=start_date,
+                time_end=end_date,
+                xy_combo=xy_combo,
+            )
+    
+            # Write/move temp CSV to final output location
+            # assuming Argo workflow is used to iterate multipe time ranges and all tiles, 
+            # this saves a CSV per time_range-tile
+            _write_output(temp_csv, final_output_path)
 
 
 if __name__ == "__main__":
