@@ -24,7 +24,7 @@ here: https://gis.stackexchange.com/questions/tagged/open-data-cube).
 If you would like to report an issue with this script, you can file one on
 GitHub (https://github.com/GeoscienceAustralia/dea-notebooks/issues/new).
 
-Last modified: August 2025
+Last modified: October 2025
 """
 
 import tempfile
@@ -102,7 +102,8 @@ def merge_and_plot(
 
         if manual_lineage_ard_names: # transform long string into list of individual string product names
             manual_lineage_ard_names = manual_lineage_ard_names.split(',')
-        
+
+        # this merges all times and all tiles
         all_times_df = _merge_all_times_outputs(
             product, 
             temp_dir, 

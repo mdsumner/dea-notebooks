@@ -39,6 +39,9 @@ from config.constants import (
     total_missing_col,
     total_pixels_col,
     missing_ratio_col,
+    past_missing_ratio_col,
+    median_missing_ratio_col,
+    mad_missing_ratio_col,
     year_start_col,
     year_end_col,
     time_start_col,
@@ -127,6 +130,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using modified z-score.
     If the cube has only one time step. It is assumed that it's the time step of interest and no z-score related stats are computed, only a simple no-data ratio.
     """
+    log = logging.getLogger(__name__)
     # individual instance every process to avoid issues accessing data
     dc = datacube.Datacube(
         app=f"{product}_{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
@@ -135,25 +139,25 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     datasets = dc.find_datasets(product=product, time=time_range) # these are all possible tiles across the whole grid and time range
 
     # limit datasets to specific tile 
+    datasets = [ds for ds in datasets if _extract_spatial_index(ds)==xy_combo]
+    # the grid is an extended one, and not all products use all the tiles
+    # so, skip if x/y does not exist in product of interest, rtuner empty dataframe
+    if len(datasets)==0:
+        return pd.DataFrame()
+    # get ID of dataset from time range of interest(i.e. NOT the previous years tiles)
+    tile_id = max(datasets, key=lambda ds: ds.time.begin).id
+
     attempt = 1
     while True:  # while attempt <= 20:
-        try: # sometimes reading the datasets from S3 fails (probably too many requests)
-            datasets = [ds for ds in datasets if _extract_spatial_index(ds)==xy_combo]
-            # the grid is an extended one, and not all products use all the tiles
-            # so, skip if x/y does not exist in product of interest, rtuner empty dataframe
-            if not datasets:
-                return pd.DataFrame()
-            # get ID of dataset from time range of interest(i.e. NOT the previous years tiles)
-            tile_id = max(datasets, key=lambda ds: ds.time.begin).id
-            break # stop while loop 
+        try:
+            # join into cube
+            combined_all = xr.concat([dc.load(datasets=[ds]) for ds in datasets], dim='time').sortby('time')
+            break
         except Exception as e:
-            print(f"\nError on attempt {attempt}: {e}\n", flush=True)
+            log.info(f"\nError on attempt {attempt}: {e}\n")
             attempt += 1
-            print(f"\nTry n.{attempt} for accessing {product}, {time_range}, {xy_combo}...\n", flush=True)
+            log.info(f"\nTry n.{attempt} for accessing {product}, {time_range}, {xy_combo}...\n")
             continue
-        
-    # join into cube
-    combined_all = xr.concat([dc.load(datasets=datasets[i]) for i in range(len(datasets))], dim='time').sortby('time')
 
     rows = []  # collect rows of output df as dictionaries
 
@@ -162,7 +166,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
     # if only one time step, assumed it's only the current time step of interest, return only no-data count
     if len(combined_all.time) == 1: 
-        print(f"\nOnly one time step, proceed with simple no-data count, {product} {time_range} {xy_combo}\n", flush=True)
+        log.info(f"\nOnly one time step, proceed with simple no-data count, {product} {time_range} {xy_combo}\n")
         for var in combined_all.data_vars:
             new_row = _nodata_stats_one_slice(combined_all, var, xy_combo, tile_id)
             rows.append(new_row)
@@ -175,7 +179,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
     
     # for z-score of no data is the same procedure, whether product is categorical or continuos 
     for var in combined_all.data_vars:
-        print(f"\n Modified z score for no-data. Band: {band} -- {xy_combo}\n", flush=True)
+        log.info(f"\n Modified z score for no-data. Band: {var} -- {xy_combo}\n")
         # get nodata current year
         new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var, xy_combo, tile_id) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
 
@@ -194,7 +198,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
         
         # classes z score for categorical product
         if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
-            print(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- Band: {var} {xy_combo}\n", flush=True)
+            log.info(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- Band: {var} {xy_combo}\n")
             # get classes in the cube (current step and previous ones)
             tot_classes = np.unique(combined_all[var])
             # remove no-data value, already counted above
@@ -229,7 +233,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
         # z score for pixel value change detection (no-dat is included to pick pixels' shifts in data/no-data)
         else:
-            print(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- Band: {var} -- {xy_combo}\n", flush=True)
+            log.info(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- Band: {var} -- {xy_combo}\n")
             new_row[cont_change_z_score_col] = _modified_z_score_cube(combined_all, var)
 
 
@@ -252,7 +256,7 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(processName)s - %(levelname)s - %(message)s', force=True)
     log = logging.getLogger(__name__)
     input_params = locals()
-    run_id = f"[{product}] [{time_range}]"
+    run_id = f"[{product}] [{time_range}] [{xy_combo}]"
     log.info(f"\n{run_id}: Using parameters {input_params}\n")
     
     # if z scores not needed, just count no-data
@@ -290,7 +294,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
         individual_dir, _ = _qaqc_summary_prod_output_paths(product, individual_times_folder_descriptor, output_dir) #individual times folder path
         fs, individual_path = fsspec.core.url_to_fs(individual_dir)  # setup filesystem and path for individual CSVs
 
-        csv_pattern = f"{individual_path}/{product}_*_*.csv"
+        csv_pattern = f"{individual_path}/{product}_*.csv"
         all_csvs = sorted(fs.glob(csv_pattern))
         if not all_csvs:
             raise FileNotFoundError(f"\nNo CSV files found for product '{product}' in {individual_dir}\n")
@@ -302,7 +306,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
                 list_df.append(pd.read_csv(f))
     else:
         # local filesystem
-        individual_files_pattern = os.path.join(temp_dir, f"{product}_*_*.csv")
+        individual_files_pattern = os.path.join(temp_dir, f"{product}_*.csv")
         all_csvs = sorted(glob.glob(individual_files_pattern))
         if not all_csvs:
             raise FileNotFoundError(f"\nNo CSV files found for product '{product}' in {temp_dir}\n")

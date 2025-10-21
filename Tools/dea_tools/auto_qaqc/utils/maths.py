@@ -6,6 +6,7 @@ Maths and statistics utility functions for auto QA/QC module
 
 import pandas as pd
 import numpy as np
+import xarray as xr
 from config.constants import const_mad, missing_ratio_col, median_missing_ratio_col, mad_missing_ratio_col, past_missing_ratio_col
 
 # function to compute median and MAD (median absolute deviation) per group for modified z-score calculation
@@ -55,7 +56,7 @@ def _modified_z_score_cube(da, var):
     curr = arr.isel(time= -1)  
 
     median_prev = prev.median(dim='time', skipna=True)
-    mad_prev = (prev - median_prev).abs().median(dim='time', skipna=True)
+    mad_prev = np.abs(prev - median_prev).median(dim='time', skipna=True)
 
     denom = xr.where(mad_prev != 0, mad_prev, 1e-6) # it's very unlikely that MAD is 0 for continuous data
 

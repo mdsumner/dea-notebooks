@@ -167,9 +167,9 @@ def process_product(
 ):
     """
     Run a full missing data QA/QC workflow for a given DEA product.
-    - Loads datasets for each time range.
+    - Loads tile datasets for each time range.
     - Computes missing data and change detection statistics per band and tile.
-    - Merges results across time.
+    - Merges results across tiles and time.
     - Generates CSV summaries and spatial grid plots.
     - Saves outputs locally or to S3.
 

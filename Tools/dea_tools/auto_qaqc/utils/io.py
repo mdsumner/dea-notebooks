@@ -25,7 +25,7 @@ def _is_s3(path):
 
 
 
-def _qaqc_summary_prod_output_paths(product,folder_descriptor,output_dir,time_start=None,time_end=None):
+def _qaqc_summary_prod_output_paths(product,folder_descriptor,output_dir,time_start=None,time_end=None,xy_combo=None):
     """
     Used in no-data count pipeline.
     Constructs output folder path and CSV file path based on product, time range, and defined output main directory.
@@ -34,14 +34,19 @@ def _qaqc_summary_prod_output_paths(product,folder_descriptor,output_dir,time_st
     if _is_s3(output_dir):
         output_dir = f"{output_dir}/{product}_{folder_descriptor}"
         if all([time_start, time_end]):
-            output_file_name = f"{product}_{time_start}_{time_end}.csv".replace(":", "-")
+            output_file_name = (
+                f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-") if xy_combo
+                else f"{product}_{time_start}_{time_end}.csv".replace(":", "-")
+            )
             output_file_path = f"{output_dir}/{output_file_name}"
         else:
             output_file_path = f"{output_dir}/{product}.csv"
     else:
         output_dir = os.path.join(output_dir, f"{product}_{folder_descriptor}")
         if all([time_start, time_end]):
-            output_file_path = os.path.join(output_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+            output_file_path = (
+                os.path.join(output_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-")) if xy_combo
+                else os.path.join(output_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
         else:
             output_file_path = os.path.join(output_dir, f"{product}.csv")
 
