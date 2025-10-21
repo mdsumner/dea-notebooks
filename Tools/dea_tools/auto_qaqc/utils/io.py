@@ -47,6 +47,7 @@ def _qaqc_summary_prod_output_paths(product,folder_descriptor,output_dir,time_st
             output_file_path = (
                 os.path.join(output_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-")) if xy_combo
                 else os.path.join(output_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+            )
         else:
             output_file_path = os.path.join(output_dir, f"{product}.csv")
 

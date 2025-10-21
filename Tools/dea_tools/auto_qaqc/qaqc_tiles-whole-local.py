@@ -80,6 +80,7 @@ Last modified: October 2025
 import click
 import tempfile
 import geopandas as gpd
+import pandas as pd
 from multiprocessing import Pool
 
 from utils.dc import _generate_time_ranges
