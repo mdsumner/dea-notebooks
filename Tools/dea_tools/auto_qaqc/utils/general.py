@@ -6,6 +6,7 @@ General utility functions for auto QA/QC module
 from datetime import datetime
 import warnings
 import logging
+import os
 import pandas as pd
 
 from utils.io import _write_output, _is_s3
