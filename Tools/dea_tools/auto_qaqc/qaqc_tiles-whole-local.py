@@ -84,7 +84,6 @@ import pandas as pd
 from multiprocessing import Pool
 
 from utils.dc import _generate_time_ranges
-from utils.general import _get_start_end
 from utils.io import _qaqc_summary_prod_output_paths
 from processing.qaqc_tiles import _process_product_one_time_range, _merge_all_times_outputs
 from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary

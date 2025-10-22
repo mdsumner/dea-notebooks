@@ -5,8 +5,8 @@ Shared constants for auto QA/QC module.
 """
 
 # names of output folder used in no-data count functionality
-individual_times_folder_descriptor = 'no_data_count_one_time_range'
-all_times_folder_descriptor = 'no_data_count_all_times'
+individual_times_folder_descriptor = 'tile_qaqc_one_time_range'
+all_times_folder_descriptor = 'tile_qaqc_all_times'
 
 # for modified z-score
 const_mad = 0.6745
