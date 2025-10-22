@@ -276,15 +276,6 @@ def process_product(
             # merge tiles from same time step into one df
             df_all_tiles = pd.concat(list_df_tiles, ignore_index=True)
             
-            # add columns with fixed values across all rows
-            df_all_tiles[product_col] = product
-        
-            year_start, year_end, time_start, time_end = _get_start_end(time_range)
-            df_all_tiles[time_start_col] = time_start
-            df_all_tiles[time_end_col] = time_end
-            df_all_tiles[year_start_col] = year_start
-            df_all_tiles[year_end_col] = year_end
-            
             # save in temporary directory 
             _, output_file_path = _qaqc_summary_prod_output_paths(product,individual_times_folder_descriptor,temp_dir,time_start=time_start,time_end=time_end)
 

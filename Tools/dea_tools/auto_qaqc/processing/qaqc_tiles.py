@@ -270,6 +270,16 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
 
     df_one_tile = _process_product_one_tile_cube(product, complete_time_range, xy_combo)
 
+    # add columns with fixed values across all rows
+    # this is done for every tile instead of the merged dataset in main py script for compatibility with argo pipeline
+    df_one_tile[product_col] = product
+
+    year_start, year_end, time_start, time_end = _get_start_end(time_range)
+    df_one_tile[time_start_col] = time_start
+    df_one_tile[time_end_col] = time_end
+    df_one_tile[year_start_col] = year_start
+    df_one_tile[year_end_col] = year_end
+
     # each tile is saved in a temporary directory and joined later in the pipeline
     _, _, time_start, time_end = _get_start_end(time_range)
     temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-"))
