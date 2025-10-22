@@ -35,8 +35,8 @@ def _qaqc_summary_prod_output_paths(product,folder_descriptor,output_dir,time_st
         output_dir = f"{output_dir}/{product}_{folder_descriptor}"
         if all([time_start, time_end]):
             output_file_name = (
-                f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-") if xy_combo
-                else f"{product}_{time_start}_{time_end}.csv".replace(":", "-")
+                f"{product}_{time_start}_{time_end}_{xy_combo}.csv" if xy_combo
+                else f"{product}_{time_start}_{time_end}.csv"
             )
             output_file_path = f"{output_dir}/{output_file_name}"
         else:
@@ -45,8 +45,8 @@ def _qaqc_summary_prod_output_paths(product,folder_descriptor,output_dir,time_st
         output_dir = os.path.join(output_dir, f"{product}_{folder_descriptor}")
         if all([time_start, time_end]):
             output_file_path = (
-                os.path.join(output_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-")) if xy_combo
-                else os.path.join(output_dir, f"{product}_{time_start}_{time_end}.csv".replace(":", "-"))
+                os.path.join(output_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv") if xy_combo
+                else os.path.join(output_dir, f"{product}_{time_start}_{time_end}.csv")
             )
         else:
             output_file_path = os.path.join(output_dir, f"{product}.csv")

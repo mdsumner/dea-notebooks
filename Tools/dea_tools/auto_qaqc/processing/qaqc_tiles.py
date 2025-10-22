@@ -282,7 +282,7 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
 
     # each tile is saved in a temporary directory and joined later in the pipeline
     _, _, time_start, time_end = _get_start_end(time_range)
-    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv".replace(":", "-"))
+    temp_output = os.path.join(temp_dir, f"{product}_{time_start}_{time_end}_{xy_combo}.csv")
     df_one_tile.to_csv(temp_output, index=False)
     log.info(f"\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n")
     

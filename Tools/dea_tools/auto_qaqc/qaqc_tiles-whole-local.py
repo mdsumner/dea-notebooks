@@ -277,7 +277,7 @@ def process_product(
             df_all_tiles = pd.concat(list_df_tiles, ignore_index=True)
             
             # save in temporary directory 
-            _, output_file_path = _qaqc_summary_prod_output_paths(product,individual_times_folder_descriptor,temp_dir,time_start=time_start,time_end=time_end)
+            _, output_file_path = _qaqc_summary_prod_output_paths(product,individual_times_folder_descriptor,temp_dir,time_start=time_range[0],time_end=time_range[1])
 
             df_all_tiles.to_csv(output_file_path, index=False)
 
