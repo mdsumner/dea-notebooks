@@ -268,7 +268,7 @@ def process_product(
         for time_range in time_ranges: 
             with Pool(processes=n_processes) as pool:
                 results = pool.starmap(
-                _process_product_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores) for xy_combo in xy_combos] 
+                _process_product_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores, False) for xy_combo in xy_combos] # False is for not saving intermediary files
             )
             # extract dataframes (output path not needed here)
             list_df_tiles = [res[0] for res in results]

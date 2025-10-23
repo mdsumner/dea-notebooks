@@ -247,7 +247,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo):
 
 
 
-def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores=False):
+def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores=False, save_temp=True):
     """
     Processes a single product over a specified time range and tile. 
     If required, includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five (for both no-data and categorical classes)
@@ -283,7 +283,8 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     # each tile is saved in a temporary directory and joined later in the pipeline
     _, _, time_start, time_end = _get_start_end(time_range)
     _, temp_output = _qaqc_summary_prod_output_paths(product,individual_times_folder_descriptor,temp_dir,time_start,time_end,xy_combo)
-    df_one_tile.to_csv(temp_output, index=False)
+    if save_temp:
+        df_one_tile.to_csv(temp_output, index=False)
     log.info(f"\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n")
     
     return df_one_tile, temp_output
