@@ -291,9 +291,10 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     
     return df_one_tile, temp_output
 
+#### TO-DO
+#continue fixing split of z score thresholds, including adding columns to constants.py
 
-
-def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=None, lineage_ard_products=None):
+def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_nodata=None, z_score_threshold_changedetection=None, lineage_ard_products=None):
     """
     Merges all individual time range CSVs into a single output.
     Use lineage_ard_products for datasets that do not include lineage (e.g. Land Cover) 
