@@ -30,6 +30,11 @@ from config.constants import (
     fmask_snow_mean_col,
 )
 
+logging.basicConfig(
+    level=logging.INFO,  
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+)
+
 # global datacube connection
 DC = None
 def _get_dc():
@@ -140,12 +145,14 @@ def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, start_date=None, end_
 
 def _extract_gqa_and_fmask(df):
     """
-    For each row in df['ard_lineage_ids'] generated in processing/nodata.py, extract:
+    For each row in df['ard_lineage_ids'] generated in processing/qaqc_tiles.py, extract:
       - list and mean of gqa:mean_xy
       - list and mean of fmask values
     Returns four lists, to be added as columns in df
-    """
-    dc = datacube.Datacube(app='extract_gqa_and_fmask')
+    """  
+    dc = _get_dc()
+    # create cache dictionary to store fmask and GQA metadata and avoid duplicating this process in case same ARD IDs occur more than once
+    cache = {}  # key: tuple from list of ARD IDs, value: extracted metadata
     
     # prepare lists that will be used to populate df, with None as value all rows initially
     n = len(df)
@@ -161,16 +168,41 @@ def _extract_gqa_and_fmask(df):
             continue  # skip non-outliers
 
         ids = row[ard_lineage_ids_col]
-        gqa_vals, clear_vals, cloud_vals, water_vals, shadow_vals, snow_vals = [], [], [], [], [], []
 
-        for i in ids:
-            props = dc.index.datasets.get(i).metadata_doc['properties']
-            gqa_vals.append(props['gqa:mean_xy'])
-            clear_vals.append(props['fmask:clear'])
-            cloud_vals.append(props['fmask:cloud'])
-            water_vals.append(props['fmask:water'])
-            shadow_vals.append(props['fmask:cloud_shadow'])
-            snow_vals.append(props['fmask:snow'])
+        key = tuple(sorted(ids))
+        
+        if key in cache: # assign fmask and gqa values to the ones already stored in cache
+            gqa_vals, clear_vals, cloud_vals, water_vals, shadow_vals, snow_vals, gqa_m, clear_m, cloud_m, water_m, shadow_m, snow_m = cache[key]
+            
+        else: # need to extract data and store them in cache
+            gqa_vals, clear_vals, cloud_vals, water_vals, shadow_vals, snow_vals = [], [], [], [], [], []
+    
+            for i in ids:
+                props = dc.index.datasets.get(i).metadata_doc['properties']
+                gqa_vals.append(props['gqa:mean_xy'])
+                clear_vals.append(props['fmask:clear'])
+                cloud_vals.append(props['fmask:cloud'])
+                water_vals.append(props['fmask:water'])
+                shadow_vals.append(props['fmask:cloud_shadow'])
+                snow_vals.append(props['fmask:snow'])
+
+            # convert to floats, to avoid dtype error
+            gqa_vals = np.array(gqa_vals, dtype='float64')
+            clear_vals = np.array(clear_vals, dtype='float64')
+            cloud_vals = np.array(cloud_vals, dtype='float64')
+            water_vals = np.array(water_vals, dtype='float64')
+            shadow_vals = np.array(shadow_vals, dtype='float64')
+            snow_vals = np.array(snow_vals, dtype='float64')
+            
+            gqa_m = np.nanmean(gqa_vals)
+            clear_m = np.nanmean(clear_vals)
+            cloud_m = np.nanmean(cloud_vals)
+            water_m = np.nanmean(water_vals)
+            shadow_m = np.nanmean(shadow_vals)
+            snow_m = np.nanmean(snow_vals)
+
+            # cache data extracted
+            cache[key] = gqa_vals, clear_vals, cloud_vals, water_vals, shadow_vals, snow_vals, gqa_m, clear_m, cloud_m, water_m, shadow_m, snow_m
 
         # add outlier metadata in the lists at same position of corresponding df row
         gqa_lists[idx] = gqa_vals
@@ -180,21 +212,13 @@ def _extract_gqa_and_fmask(df):
         shadow_lists[idx] = shadow_vals
         snow_lists[idx] = snow_vals
 
-        # convert to floats, to avoid dtype error
-        gqa_vals = np.array(gqa_vals, dtype='float64')
-        clear_vals = np.array(clear_vals, dtype='float64')
-        cloud_vals = np.array(cloud_vals, dtype='float64')
-        water_vals = np.array(water_vals, dtype='float64')
-        shadow_vals = np.array(shadow_vals, dtype='float64')
-        snow_vals = np.array(snow_vals, dtype='float64')
-
         # add mean values
-        gqa_mean[idx] = np.nanmean(gqa_vals)
-        clear_mean[idx] = np.nanmean(clear_vals)  
-        cloud_mean[idx] = np.nanmean(cloud_vals)  
-        water_mean[idx] = np.nanmean(water_vals)  
-        shadow_mean[idx] = np.nanmean(shadow_vals)  
-        snow_mean[idx] = np.nanmean(snow_vals)  
+        gqa_mean[idx] = gqa_m
+        clear_mean[idx] = clear_m
+        cloud_mean[idx] = cloud_m
+        water_mean[idx] = water_m
+        shadow_mean[idx] = shadow_m 
+        snow_mean[idx] = snow_m
 
     return {
         gqa_mean_list_col: gqa_lists,

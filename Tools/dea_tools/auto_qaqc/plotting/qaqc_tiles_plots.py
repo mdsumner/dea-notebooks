@@ -214,6 +214,10 @@ def _nodata_plot_and_save_summary(
         # outputs
         safe_filename = f"{product}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
 
+        # convert columns with lists to strings for compatibility with GeoJSON   
+        for col in ard_metadata_list_cols:
+            mean_df[col] = mean_df[col].apply(lambda x: ','.join(map(str, x)) if isinstance(x, list) else '')
+
         # generate GeoJSON
         log.info(f"Creating GeoJSON mean missing ratio: {safe_filename}")
         geojson_temp_path = os.path.join(temp_dir, f"mean_missing_{safe_filename}.geojson")
@@ -273,6 +277,10 @@ def _change_plot_and_save_summary(
         
         # outputs
         safe_filename = f"{product}_{band}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
+
+        # convert columns with lists to strings for compatibility with GeoJSON   
+        for col in ard_metadata_list_cols:
+            group_df[col] = group_df[col].apply(lambda x: ','.join(map(str, x)) if isinstance(x, list) else '')
 
         # generate GeoJSON
         log.info(f"Creating GeoJSON change detection: {safe_filename}")
