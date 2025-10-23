@@ -60,7 +60,7 @@ from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plo
     help="Band to exclude from average missing data plots (e.g., 'qa' or 'count')."
 )
 @click.option(
-    "--z_score_threshold",
+    "--z_score_threshold_nodata",
     type=click.INT,
     required=False,
     default=None,
@@ -68,6 +68,15 @@ from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plo
     "to flag an outlier tile. The thereshold might be different for "
     "different products. If not provided, outlier won't be detected and "
     "only raw counts will be included in output files."
+)
+@click.option(
+    "--z_score_threshold_changedetection",
+    type=click.INT,
+    required=False,
+    default=None,
+    help="Set the threshold of modified Z score for change of pixels values "
+    "to flag an outlier tile. The thereshold might be different for "
+    "different products. If not provided, change detection will not happen."
 )
 @click.option(
     "--manual_lineage_ard_names",
@@ -87,7 +96,8 @@ def merge_and_plot(
     output_dir, 
     vmax_nodata_ratio, 
     exclude_band,
-    z_score_threshold=None,
+    z_score_threshold_nodata=None,
+    z_score_threshold_changedetection=None,
     manual_lineage_ard_names=None,
 ):
     """

@@ -38,7 +38,7 @@ Key Features:
   *A similar approach is followed for identifying tiles with potential problematic change in pixel categorical values.
    With the difference of a mean modified z-score of all classes being compared with the threshold provided.
    For continous data, the modified z-score is calculated per pixel and then the mean across all pixels
-   is calculated anf compared with the threshold.
+   is calculated and compared with the threshold.
   *If a tile is identified to be an outlier, its lineage ARD scenes number and metadata are extracted.
    ARD lineage is retrived automatically, unless a specific ARD product is provided.
 - Saves intermediate CSV outputs in a temporary folder.
@@ -126,14 +126,23 @@ from config.constants import (
     "Lower limits highlight smaller missing data ratios"
 )
 @click.option(
-    "--z_score_threshold",
+    "--z_score_threshold_nodata",
     type=click.INT,
     required=False,
     default=None,
-    help="Set the threshold of Z score for missing data pixels ratio "
+    help="Set the threshold of modified Z score for missing data pixels ratio "
     "to flag an outlier tile. The thereshold might be different for "
     "different products. If not provided, outlier won't be detected and "
     "only raw counts will be included in output files."
+)
+@click.option(
+    "--z_score_threshold_changedetection",
+    type=click.INT,
+    required=False,
+    default=None,
+    help="Set the threshold of modified Z score for change of pixels values "
+    "to flag an outlier tile. The thereshold might be different for "
+    "different products. If not provided, change detection will not happen."
 )
 @click.option(
     "--exclude_band",
@@ -170,7 +179,8 @@ def process_product(
     n_processes,
     output_dir,
     vmax_nodata_ratio,
-    z_score_threshold=None,
+    z_score_threshold_nodata=None,
+    z_score_threshold_changedetection=None,
     exclude_band=None,
     time_ranges=None,
     manual_lineage_ard_names=None,
@@ -199,7 +209,7 @@ def process_product(
         Maximum threshold for missing data ratio in visualisations.
         Lower values highlight smaller missing data issues (e.g., 0.4).
 
-    z_score_threshold : int
+    z_score_threshold_nodata : int
         Set the threshold of modified Z score for missing data pixels ratio
         to flag an outlier tile. The thereshold might be different for
         different products. 
@@ -214,6 +224,17 @@ def process_product(
           this means the flag indicates an unusual ratio of no-data in either direction 
           (more missing data than `usual` or less than `usual`)
           Outlier tiles are marked in the output figure with a symbol overlay.
+
+    z_score_threshold_changedetection : int
+        Set the threshold of modified Z score for change of pixels values
+        to flag an outlier tile. The thereshold might be different for
+        different products. 
+        If not provided, change detection analysis will not happen.
+        If a threshold is provided, an outlier detection method based on modified z-score is applied.
+        This is similar to the approach used for no-data. With the difference that, 
+        for categorical porducts (e.g. Land Cover), a mean modified z-score of all classes is compared to the threshold.
+        For continous data, the modified z-score is calculated per pixel and then the mean across all pixels
+        is calculated and compared with the threshold.
 
     exclude_band : str, optional
         Name of a band to exclude from average missing data plots (e.g., 'qa' or 'count').
@@ -259,16 +280,19 @@ def process_product(
         xy_combos = list(ls_grid[['ix', 'iy']].drop_duplicates().itertuples(index=False, name=None)) # list of unique x/y combinations used to identify tiles in the grid
 
         all_time_ranges = None
-        z_scores = False
-        if z_score_threshold:
+        z_scores_nodata = False
+        z_scores_change = False
+        
+        if z_score_threshold_nodata or z_score_threshold_changedetection:
             all_time_ranges = _generate_time_ranges(product)
-            z_scores = True
+            z_scores_nodata = True
+            z_scores_change = True
 
         # process time ranges sequentially (usually, only newly process time step is analysed so only one time range anyway)
         for time_range in time_ranges: 
             with Pool(processes=n_processes) as pool:
                 results = pool.starmap(
-                _process_product_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores, False) for xy_combo in xy_combos] # False is for not saving intermediary files
+                _process_product_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores_nodata, z_scores_change, False) for xy_combo in xy_combos] # False is for not saving intermediary files
             )
             # extract dataframes (output path not needed here)
             list_df_tiles = [res[0] for res in results]
