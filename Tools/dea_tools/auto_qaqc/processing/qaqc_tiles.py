@@ -317,7 +317,8 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold=No
                 list_df.append(pd.read_csv(f))
     else:
         # local filesystem
-        individual_files_pattern = os.path.join(temp_dir, f"{product}_*.csv")
+        individual_dir, _ = _qaqc_summary_prod_output_paths(product, individual_times_folder_descriptor, temp_dir) #individual times folder path
+        individual_files_pattern = os.path.join(individual_dir, f"{product}_*.csv")
         all_csvs = sorted(glob.glob(individual_files_pattern))
         if not all_csvs:
             raise FileNotFoundError(f"\nNo CSV files found for product '{product}' in {temp_dir}\n")
