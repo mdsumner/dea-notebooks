@@ -215,7 +215,7 @@ def _nodata_plot_and_save_summary(
         safe_filename = f"{product}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
 
         # convert columns with lists to strings for compatibility with GeoJSON   
-        for col in ard_metadata_list_cols:
+        for col in ard_metadata_list_cols+[ard_lineage_ids_col]:
             mean_df[col] = mean_df[col].apply(lambda x: ','.join(map(str, x)) if isinstance(x, list) else '')
 
         # generate GeoJSON
@@ -279,7 +279,7 @@ def _change_plot_and_save_summary(
         safe_filename = f"{product}_{band}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
 
         # convert columns with lists to strings for compatibility with GeoJSON   
-        for col in ard_metadata_list_cols:
+        for col in ard_metadata_list_cols+[ard_lineage_ids_col]:
             group_df[col] = group_df[col].apply(lambda x: ','.join(map(str, x)) if isinstance(x, list) else '')
 
         # generate GeoJSON
