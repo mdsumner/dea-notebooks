@@ -110,7 +110,7 @@ from config.constants import (
     type=click.INT,
     required=False,
     default=10,
-    help="Number of parallel processes within a node"
+    help="Number of parallel processes"
 )
 @click.option(
     "--output_dir",
