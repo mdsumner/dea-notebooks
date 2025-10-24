@@ -37,7 +37,8 @@ Key Features:
    Outlier tiles are marked in the output figure with a dot symbol overlay.
   *A similar approach is followed for identifying tiles with potential problematic change in pixel categorical values.
    With the difference of a mean modified z-score of all classes being compared with the threshold provided.
-   For continous data, the modified z-score is calculated per pixel and then the mean across all pixels
+   For continous data, the modified z-score is calculated per pixel (the fallback solution to a small float in the 
+   denominator is not applied, pixel's z score equal to NaN is return instead) and then the mean across all pixels
    is calculated and compared with the threshold.
   *If a tile is identified to be an outlier, its lineage ARD scenes number and metadata are extracted.
    ARD lineage is retrived automatically, unless a specific ARD product is provided.
