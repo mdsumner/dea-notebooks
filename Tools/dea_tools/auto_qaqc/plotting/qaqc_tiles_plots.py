@@ -193,7 +193,7 @@ def _nodata_plot_and_save_summary(
                     y_tile_col,
                     missing_ratio_col,
                     nodata_z_score_col,
-                    z_score_threshold_col,
+                    z_score_threshold_nodata_col,
                     nodata_outlier_col,
                     past_missing_ratio_col,
                     median_missing_ratio_col,
