@@ -143,7 +143,7 @@ def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, start_date=None, end_
 
 
 
-def _extract_gqa_and_fmask(df):
+def _extract_gqa_and_fmask(df, nodata_outlier_col=None, change_outlier_col=None):
     """
     For each row in df['ard_lineage_ids'] generated in processing/qaqc_tiles.py, extract:
       - list and mean of gqa:mean_xy
@@ -163,10 +163,14 @@ def _extract_gqa_and_fmask(df):
     shadow_lists, shadow_mean = [None]*n, [None]*n
     snow_lists, snow_mean = [None]*n, [None]*n
 
-    for idx, row in df.iterrows():
-        if row[nodata_outlier_col]!=1 and row[change_outlier_col]!=1:
-            continue  # skip non-outliers
+    # exclude None values, so the check below to skip non-outliers does not break
+    outlier_cols = [i for i in [nodata_outlier_col, change_outlier_col] if i] 
 
+    for idx, row in df.iterrows():
+        if all(row[col]==0 for col in outlier_cols): # no outliers in any outlier column (1==outlier, 0==ok)
+            continue  # skip non-outliers, move to next row
+
+        # above if condition not realised: consider row as outlier and extract data
         ids = row[ard_lineage_ids_col]
 
         key = tuple(sorted(ids))

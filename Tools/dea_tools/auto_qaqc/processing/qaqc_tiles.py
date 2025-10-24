@@ -46,7 +46,8 @@ from config.constants import (
     year_end_col,
     time_start_col,
     time_end_col,
-    z_score_threshold_col,
+    z_score_threshold_nodata_col,
+    z_score_threshold_change_col,
     nodata_outlier_col,
     change_outlier_col,
     nodata_z_score_col,
@@ -176,10 +177,10 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodat
    
     # more than one time step: get stats to compute z score
     
-    # for z-score of no data is the same procedure, whether product is categorical or continuos 
     for var in combined_all.data_vars:
         new_row = _simple_new_row(var, xy_combo)
         
+        # for z-score of no data is the same procedure, whether product is categorical or continuos 
         if z_scores_nodata:
             log.info(f"\n Modified z score for no-data. Band: {var} -- {xy_combo}\n")
             # get nodata current year
@@ -291,8 +292,7 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     
     return df_one_tile, temp_output
 
-#### TO-DO
-#continue fixing split of z score thresholds, including adding columns to constants.py
+
 
 def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_nodata=None, z_score_threshold_changedetection=None, lineage_ard_products=None):
     """
@@ -338,22 +338,26 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_no
 
     # concatenate individual time steps dataframes
     joined = pd.concat(list_df, ignore_index=True)
-    
-    if z_score_threshold:
-        # add threshold in the output dataframe
-        joined[z_score_threshold_col] = z_score_threshold
-        # outlier column --> 1==outlier, 0==not outlier
-        log.info('\nFind outliers\n')
-        # create outlier column
-        joined[nodata_outlier_col] = (joined[nodata_z_score_col].abs() > z_score_threshold).astype(int)      
-        joined[change_outlier_col] = (
-            (joined[cat_change_z_score_col].abs() > z_score_threshold).astype(int)
-            if cat_change_z_score_col in joined.columns
-            else (joined[cont_change_z_score_col].abs() > z_score_threshold).astype(int)
-        )
 
+    if z_score_threshold_nodata:
+        log.info('\nFinding outliers for no-data...\n')
+        # add threshold in the output dataframe
+        joined[z_score_threshold_nodata_col] = z_score_threshold_nodata
+        # outlier column --> 1==outlier, 0==not outlier
+        joined[nodata_outlier_col] = (joined[nodata_z_score_col].abs() > z_score_threshold_nodata).astype(int) 
+
+    if z_score_threshold_changedetection:
+        log.info('\nFinding outliers for change detection of values...\n')
+        joined[z_score_threshold_change_col] = z_score_threshold_changedetection
+        joined[change_outlier_col] = (
+            (joined[cat_change_z_score_col].abs() > z_score_threshold_changedetection).astype(int)
+            if cat_change_z_score_col in joined.columns
+            else (joined[cont_change_z_score_col].abs() > z_score_threshold_changedetection).astype(int)
+        )
+    
+    if z_score_threshold_nodata or z_score_threshold_changedetection:
         # extract metadata from upstream ARD scenes if outlier detected 
-        log.info('\nAdding lineage ARD metadata\n')
+        log.info('\nAdding lineage ARD metadata...\n')
         # get IDs of lineage ARD scenes
         joined[ard_lineage_ids_col] = joined.apply(
             lambda row: _get_lineage_ard_ids(
@@ -368,7 +372,11 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_no
         joined[ard_lineage_count_col] = joined[ard_lineage_ids_col].apply(len)
         
         # get gqa and fmask of lineage ARD and add to columns
-        extra_cols = _extract_gqa_and_fmask(joined)
+        extra_cols = _extract_gqa_and_fmask(
+            joined,
+            nodata_outlier_col = nodata_outlier_col if z_score_threshold_nodata else None, 
+            change_outlier_col = change_outlier_col if z_score_threshold_changedetection else None,
+        )
         for col, values in extra_cols.items():
             joined[col] = values
 
