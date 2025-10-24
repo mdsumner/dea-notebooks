@@ -159,7 +159,7 @@ from config.constants import (
     help="Optional semicolon-separated list of time ranges in the format "
     "'YYYY-MM-DD,YYYY-MM-DD;YYYY-MM-DD,YYYY-MM-DD'. "
     "Example: '2010-01-01,2010-12-31;2011-01-01,2011-12-31'. "
-    "If not provided, default product time ranges will be used."
+    "If not provided, all product's time steps are used."
 )
 @click.option(
     "--manual_lineage_ard_names",
