@@ -12,13 +12,14 @@ from matplotlib.colors import ListedColormap
 import logging
 
 from utils.io import _is_s3, _qaqc_summary_prod_output_paths, _write_output, _save_plot
-from utils.general import _aggregate_df, _nodata_same_for_all_bands
+from utils.general import _aggregate_df, _nodata_same_for_all_bands, _safe_join_list
 
 from config.constants import (
     all_times_folder_descriptor, 
     LS_C3_expanded_grid,
     ard_metadata_list_cols,
     ard_metadata_mean_cols,
+    ard_lineage_ids_col,
     x_col, y_col, path_col, row_col,
     product_col, 
     dataset_id_col,
@@ -146,7 +147,6 @@ def _plot_missing_grid(df, col_to_plot, outlier_col, vmax=1, title=None):
     return fig
 
 
-
 def _nodata_plot_and_save_summary(
     product,
     df,
@@ -198,13 +198,14 @@ def _nodata_plot_and_save_summary(
                     past_missing_ratio_col,
                     median_missing_ratio_col,
                     mad_missing_ratio_col,
+                    ard_lineage_ids_col,
                 ]
                 + ard_metadata_list_cols
                 + ard_metadata_mean_cols
             )
             agg_dict = _aggregate_df(
                 group_df[cols_to_include],
-                names_cols_with_list=ard_metadata_list_cols+[past_missing_ratio_col],
+                names_cols_with_list=ard_metadata_list_cols+[past_missing_ratio_col,ard_lineage_ids_col],
                 name_outlier_col=nodata_outlier_col,
             )
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False).agg(agg_dict)[cols_to_include]
@@ -213,33 +214,33 @@ def _nodata_plot_and_save_summary(
             mean_df = group_df.groupby([x_tile_col, y_tile_col], as_index=False)[missing_ratio_col].mean() 
 
         # outputs
-        safe_filename = f"{product}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
+        filename = f"{product}_{t_start}_to_{t_end}"
 
         # convert columns with lists to strings for compatibility with GeoJSON   
         for col in ard_metadata_list_cols+[ard_lineage_ids_col]:
-            mean_df[col] = mean_df[col].apply(lambda x: ','.join(map(str, x)) if isinstance(x, list) else '')
+            mean_df[col] = mean_df[col].apply(_safe_join_list) 
 
         # generate GeoJSON
-        log.info(f"Creating GeoJSON mean missing ratio: {safe_filename}")
-        geojson_temp_path = os.path.join(temp_dir, f"mean_missing_{safe_filename}.geojson")
+        log.info(f"Creating GeoJSON mean missing ratio: {filename}")
+        geojson_temp_path = os.path.join(temp_dir, f"mean_missing_{filename}.geojson")
         
         _get_grid_and_add_results(mean_df).to_file(geojson_temp_path, driver='GeoJSON') # create and save figure
 
-        geojson_output_path = f"{output_dir}/plots/mean_missing_{safe_filename}.geojson" if _is_s3(output_dir) else os.path.join(output_dir, 'plots', f"mean_missing_{safe_filename}.geojson")
+        geojson_output_path = f"{output_dir}/plots/mean_missing_{filename}.geojson" if _is_s3(output_dir) else os.path.join(output_dir, 'plots', f"mean_missing_{filename}.geojson")
         _write_output(geojson_temp_path, geojson_output_path) # save in final destination
 
         # plot and save main bands
         title = f"{product}\nmean missing ratio of all main bands\n{t_start} to {t_end}\nvmax {vmax}"
         log.info(f"Plotting: {title}")
         fig = _plot_missing_grid(mean_df, missing_ratio_col, nodata_outlier_col, vmax=vmax, title=title)
-        _save_plot(fig, f"mean_missing_{safe_filename}_vmax{vmax}.png", output_dir, temp_dir)
+        _save_plot(fig, f"mean_missing_{filename}_vmax{vmax}.png", output_dir, temp_dir)
 
         # plot and save excluded band if there is missing data (which shouldn't happen and requires investigation)
         if not exclude_rows.empty and not (exclude_rows[missing_ratio_col] == 0).all():
             excl_title = f"{product}\nindividually analysed band: {exclude_band}\n{t_start} to {t_end}\nvmax {vmax}"
             log.info(f"Plotting: {excl_title}")
             fig = _plot_missing_grid(exclude_rows, missing_ratio_col, nodata_outlier_col, vmax=vmax, title=excl_title)
-            _save_plot(fig, f"{exclude_band}_{safe_filename}_vmax{vmax}.png", output_dir, temp_dir)
+            _save_plot(fig, f"{exclude_band}_{filename}_vmax{vmax}.png", output_dir, temp_dir)
 
 
 
@@ -277,19 +278,19 @@ def _change_plot_and_save_summary(
             raise ValueError('Could not determine tile columns (expected x/y)')
         
         # outputs
-        safe_filename = f"{product}_{band}_{t_start}_to_{t_end}".replace(":", "-").replace(" ", "_")
+        filename = f"{product}_{band}_{t_start}_to_{t_end}"
 
         # convert columns with lists to strings for compatibility with GeoJSON   
         for col in ard_metadata_list_cols+[ard_lineage_ids_col]:
-            group_df[col] = group_df[col].apply(lambda x: ','.join(map(str, x)) if isinstance(x, list) else '')
+            group_df[col] = group_df[col].apply(_safe_join_list) 
 
         # generate GeoJSON
-        log.info(f"Creating GeoJSON change detection: {safe_filename}")
-        geojson_temp_path = os.path.join(temp_dir, f"change_detection_{safe_filename}.geojson")
+        log.info(f"Creating GeoJSON change detection: {filename}")
+        geojson_temp_path = os.path.join(temp_dir, f"change_detection_{filename}.geojson")
         
         _get_grid_and_add_results(group_df).to_file(geojson_temp_path, driver='GeoJSON') # create and save figure
 
-        geojson_output_path = f"{output_dir}/plots/change_detection_{safe_filename}.geojson" if _is_s3(output_dir) else os.path.join(output_dir, 'plots', f"change_detection_{safe_filename}.geojson")
+        geojson_output_path = f"{output_dir}/plots/change_detection_{filename}.geojson" if _is_s3(output_dir) else os.path.join(output_dir, 'plots', f"change_detection_{filename}.geojson")
         _write_output(geojson_temp_path, geojson_output_path) # save in final destination
 
         # plot and save main bands
@@ -297,4 +298,4 @@ def _change_plot_and_save_summary(
         log.info(f"Plotting: {title}")
         col_to_plot = cat_change_z_score_col if cat_change_z_score_col in group_df.columns else cont_change_z_score_col
         fig = _plot_missing_grid(group_df, col_to_plot, change_outlier_col, vmax=None, title=title) # vmax set to None --> trigger default behaviour for vmax
-        _save_plot(fig, f"change_detection_{safe_filename}.png", output_dir, temp_dir)
+        _save_plot(fig, f"change_detection_{filename}.png", output_dir, temp_dir)

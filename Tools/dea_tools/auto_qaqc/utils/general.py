@@ -158,6 +158,14 @@ def _aggregate_df(group_df, names_cols_with_list, name_outlier_col):
 
 
 
+def _safe_join_list(x):
+    try:
+        return ','.join(map(str, x)) # map string conversion for converting to string all elements in list, and merge them
+    except:  
+        return ''
+
+
+
 def _scan_classes(df, group_cols, startswith_key):
     """
     OBSOLETE function created to work on a dataframe approach rather than current tile cubes approach.
