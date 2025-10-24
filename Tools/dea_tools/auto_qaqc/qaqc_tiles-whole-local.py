@@ -31,7 +31,7 @@ Key Features:
 - Supports detection of problematic tiles using the modified z-score:
   *Compares current missing ratio (x) to previous years (median, MAD) using: 0.6745*(x - median) / MAD
    If MAD is zero, fall back to use a very small float to allow division.
-  *Tiles with a |z| value above a the provided threshold are flagged as outliers.
+  *Tiles with a |z| value above the provided threshold are flagged as outliers.
    This indicates an unusual ratio of missing data points in either direction,
    either considerably more or considerably fewer than expected.
    Outlier tiles are marked in the output figure with a dot symbol overlay.

@@ -58,7 +58,7 @@ def _modified_z_score_cube(da, var):
     median_prev = prev.median(dim='time', skipna=True)
     mad_prev = np.abs(prev - median_prev).median(dim='time', skipna=True)
 
-    denom = xr.where(mad_prev != 0, mad_prev, 1e-6) # it's very unlikely that MAD is 0 for continuous data
+    denom = xr.where(mad_prev != 0, mad_prev, np.nan) # replace with nan, which will propogate in division beloe and finally exlcuded from output
 
     # 2d array with scores for every pixel
     z_last = (const_mad * (curr - median_prev)) / denom
