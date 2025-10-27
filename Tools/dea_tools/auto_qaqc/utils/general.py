@@ -78,14 +78,15 @@ def _check_missing_years_from_central_dates(central_dates):
 
 
 
-def _adjust_time_range_with_previous(all_ranges_list, focus_time_range):
+def _adjust_time_range(all_ranges_list, focus_time_range, previous_steps, post_steps):
     """
-    Retrives the most recent 5 time steps (or fewer if 5 not available) prior to the target time step. 
-    The adjust time range from start of previous ranges to end of target time step.
-    Time ranges are tuples of strings (start_date, end_date) e.g ('2010-01-01','2010-12-31').
+    Adjusts the time range by including a specified number of previous and post time steps relative to the target range.
+    - all_ranges_list: list of tuples (start_date, end_date), e.g. [('2010-01-01','2010-12-31'), ...]
+    - focus_time_range: tuple (start_date, end_date) representing the target time range
+    - previous_steps: int, number of time steps to include before the target (default: 0)
+    - post_steps: int, number of time steps to include after the target (default: 0)
     """
-
-    log = logging.getLogger(__name__)  
+    log = logging.getLogger(__name__)
 
     # if time ranges come from _generate_time_ranges() they should be already sorted, but just in case:
     sorted_ranges = sorted(all_ranges_list)
@@ -95,19 +96,27 @@ def _adjust_time_range_with_previous(all_ranges_list, focus_time_range):
     except ValueError:
         raise ValueError(f"Target time range {focus_time_range} not found in the list of all ranges.")
 
-    start_index = max(0, target_index - 5) # go back 5 time steps, if not enough then take all (i.e. start from 0)
-    previous_ranges = sorted_ranges[start_index:target_index]
+    # calculate start and end indices
+    start_index = max(0, target_index - previous_steps)
+    end_index = min(len(sorted_ranges) - 1, target_index + post_steps)
+
+    # collect ranges
+    selected_ranges = sorted_ranges[start_index:end_index + 1]
 
     # check number of previous years available
-    if len(previous_ranges) == 0:
-        raise ValueError(f"No previous time ranges found before {focus_time_range}. Cannot compute statistics.")
-    elif len(previous_ranges) < 3:
+    if len(selected_ranges) == 0:
+        raise ValueError(f"No ranges found for adjustment around {focus_time_range}.")
+    elif len(selected_ranges) < 3:
         log.warning(f"\n!!!\nOnly {len(previous_ranges)} previous time ranges found before {focus_time_range}. Statistics might not be reliable with fewer than 3 years.\n!!!\n\n\n")
 
     # merge into one range
-    final_range = (previous_ranges[0][0], focus_time_range[-1])
+    final_range = (selected_ranges[0][0], selected_ranges[-1][1])
+    
+    # index of focus time step within selected subset, we need this to knwo what time step is the focus of the analysis
+    # all other time steps are needed to compute the statistics to compare the focus time step with
+    focus_index = selected_ranges.index(focus_time_range)
 
-    return final_range
+    return final_range, focus_index
 
 
 

@@ -43,7 +43,7 @@ def _modified_z_score(x, median, mad): # to compare current year value to previo
 
 
 
-def _modified_z_score_cube(da, var):
+def _modified_z_score_cube(da, var, focus_time_index):
     """
     Compute modified z score across time dimension at pixel level.
     Returns a mean of the pixel z scores as a representative value for the tile
@@ -51,21 +51,18 @@ def _modified_z_score_cube(da, var):
     """
     arr = da[var]
     
-    # split current time step (focus of the analysis) and previous steps
-    prev = arr.isel(time=slice(0, -1))
-    curr = arr.isel(time= -1)  
+    # split time steps with the focus one being the one to analyse for outliers
+    focus_step = arr.isel(time=focus_time_index)
+    other_steps = arr.isel(time=[i for i in range(arr.sizes['time']) if i != focus_time_index])
+ 
+    median_others = other_steps.median(dim='time', skipna=True)
+    mad_others = np.abs(other_steps - median_others).median(dim='time', skipna=True)
 
-    median_prev = prev.median(dim='time', skipna=True)
-    mad_prev = np.abs(prev - median_prev).median(dim='time', skipna=True)
-
-    denom = xr.where(mad_prev != 0, mad_prev, np.nan) # replace with nan, which will propogate in division beloe and finally exlcuded from output
+    denom = xr.where(mad_others!=0, mad_others, np.nan) # replace with nan, which will propogate in division beloe and finally exlcuded from output
 
     # 2d array with scores for every pixel
-    z_last = (const_mad * (curr - median_prev)) / denom
+    z_focus = (const_mad * (focus_step - median_others)) / denom
 
     # mean to get one value for the whole tile
-    return z_last.mean(skipna=True).item()
+    return z_focus.mean(skipna=True).item()
     
-
-
-

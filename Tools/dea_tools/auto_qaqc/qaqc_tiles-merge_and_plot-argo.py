@@ -117,8 +117,9 @@ def merge_and_plot(
         all_times_df = _merge_all_times_outputs(
             product, 
             temp_dir, 
-            output_dir, 
-            z_score_threshold=z_score_threshold, 
+            output_dir,  
+            z_score_threshold_nodata=z_score_threshold_nodata, 
+            z_score_threshold_changedetection=z_score_threshold_changedetection, 
             lineage_ard_products=manual_lineage_ard_names,
         )
 

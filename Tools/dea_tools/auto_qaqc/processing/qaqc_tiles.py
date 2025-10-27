@@ -18,7 +18,7 @@ from utils.general import (
     _extract_central_month_year,
     _check_for_duplicate_filenames,
     _check_missing_years_from_central_dates,
-    _adjust_time_range_with_previous,
+    _adjust_time_range,
     _get_start_end,
 )
 from utils.maths import _compute_median_mad, _modified_z_score, _modified_z_score_cube
@@ -123,7 +123,7 @@ def _class_ratio_one_slice(da, var, value):
     
 
 
-def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodata=False, z_scores_change=False):
+def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_index=None, z_scores_nodata=False, z_scores_change=False):
     """
     Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using modified z-score.
     If the cube has only one time step. It is assumed that it's the time step of interest and no z-score related stats are computed, only a simple no-data ratio.
@@ -135,15 +135,16 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodat
     ) 
 
     datasets = dc.find_datasets(product=product, time=time_range) # these are all possible tiles across the whole grid and time range
-
     # limit datasets to specific tile 
     datasets = [ds for ds in datasets if _extract_spatial_index(ds)==xy_combo]
+    
     # the grid is an extended one, and not all products use all the tiles
     # so, skip if x/y does not exist in product of interest, rtuner empty dataframe
     if len(datasets)==0:
-        log.info(f"\nThis tile {xy_combo} is not used in {product}")
+        log.info(f"\nThis tile {xy_combo}, is not used in {product}\n")
         return pd.DataFrame()
-    # get ID of dataset from time range of interest(i.e. NOT the previous years tiles)
+        
+    # get ID of dataset from time range of interest
     tile_id = max(datasets, key=lambda ds: ds.time.begin).id
 
     attempt = 1
@@ -182,16 +183,16 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodat
         
         # for z-score of no data is the same procedure, whether product is categorical or continuos 
         if z_scores_nodata:
-            log.info(f"\n Modified z score for no-data. Band: {var} -- {xy_combo}\n")
-            # get nodata current year
-            new_row = _nodata_stats_one_slice(combined_all.isel(time=-1), var, new_row, tile_id) # time -1 is most recent so time step of interest (i.e. no one of the previous teps to compute z score)
+            log.info(f"\nModified z score for no-data. Band: {var} -- {xy_combo}\n")
+            # get nodata for time step of interest
+            new_row = _nodata_stats_one_slice(combined_all.isel(time=focus_time_index), var, new_row, tile_id) 
     
-            # add median, MAD, and list of nodata count previous years to row
-            nodata_ratios_previous = [
+            # add median, MAD, and list of nodata count other time steps
+            nodata_ratios_others = [
                 _nodata_stats_one_slice(combined_all.isel(time=i), var)[missing_ratio_col] # get only key of interes from the row dictionary
-                for i in range(len(combined_all.time)-1) # do not include last time step (i.e. we take only past steps)
+                for i in range(len(combined_all.time)) if i != focus_time_index # do not include time step of interest
             ]
-            values_list, median, mad = _compute_median_mad(nodata_ratios_previous)
+            values_list, median, mad = _compute_median_mad(nodata_ratios_others)
             new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median, mad
     
             # add modified z score 
@@ -203,7 +204,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodat
             # classes z score for categorical product
             if product in dea_prod_classes.keys(): # all categorical products should be included in the dictionary
                 log.info(f"\nMultiple time steps, categorical data, compute z score per class and then average into one value -- Band: {var} {xy_combo}\n")
-                # get classes in the cube (current step and previous ones)
+                # get classes in the cube (current step and others)
                 tot_classes = np.unique(combined_all[var])
                 # remove no-data value, already counted above
                 nodata_value = combined_all[var].attrs.get("nodata")
@@ -217,19 +218,18 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodat
     
                 # compute modified z score for each class
                 for c in tot_classes:
-                    class_ratios_previous = [
+                    class_ratios_others = [
                         _class_ratio_one_slice(combined_all.isel(time=i), var, c)
-                        for i in range(len(combined_all.time)-1) # do not include last time step (i.e. we take only past steps)
+                        for i in range(len(combined_all.time)) if i != focus_time_index
                     ]
-                    _, median, mad = _compute_median_mad(class_ratios_previous)
+                    _, median, mad = _compute_median_mad(class_ratios_others)
                     
                     list_z_scores.append(
-                        _modified_z_score(_class_ratio_one_slice(combined_all.isel(time=-1), var, c),
+                        _modified_z_score(_class_ratio_one_slice(combined_all.isel(time=focus_time_index), var, c),
                                           median,
                                           mad
                                          )
                     )
-    
                 # add average modified z score to the row
                 new_row[cat_change_z_score_col] = np.mean(list_z_scores) # not using np.nanmean to allow raising error in case nan values find their way into the list because of bugs upstream
     
@@ -238,8 +238,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodat
             # z score for pixel value change detection (no-dat is included to pick pixels' shifts in data/no-data)
             else:
                 log.info(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- Band: {var} -- {xy_combo}\n")
-                new_row[cont_change_z_score_col] = _modified_z_score_cube(combined_all, var)
-
+                new_row[cont_change_z_score_col] = _modified_z_score_cube(combined_all, var, focus_time_index)
 
         rows.append(new_row)
 
@@ -249,11 +248,11 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, z_scores_nodat
 
 
 
-
-def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores_nodata=False, z_scores_change=False, save_temp=True):
+def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores_nodata=False, z_scores_change=False, previous_steps=0, post_steps=0, save_temp=True):
     """
     Processes a single product over a specified time range and tile. 
-    If required, includes computing the modified z-score calculated from previous five years, or all previous years if fewer than five (for both no-data and categorical classes)
+    If required, includes computing the modified z-score calculated from a series of time steps before and/or after the time step of interest,
+    (for both no-data and categorical classes)
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
     # first log
@@ -261,17 +260,18 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     input_params = locals()
     run_id = f"[{product}] [{time_range}] [{xy_combo}]"
     log.info(f"\n{run_id}: Using parameters {input_params}\n")
-    
-    # if z scores not needed, just count no-data
-    if not (all_ranges_list and z_scores_nodata and z_scores_change):
+
+    # compute z-scores if we have ranges AND at least one of the flags is True
+    if all_ranges_list and (z_scores_nodata or z_scores_change):
+        # adjust time range to include previous and/or following time steps
+        complete_time_range, focus_index = _adjust_time_range(all_ranges_list, time_range, previous_steps, post_steps)
+        log.info(f"\nCalculating modified Z score for [{run_id}], range of reference plus time step of interest: {complete_time_range}\n")
+    else: # if z scores not needed, just count no-data
         log.info(f"\nSkipping modified Z score for {run_id}\n")
         complete_time_range = time_range # because only time step, this will trigger simple nodata count
-    else:
-        # adjust time range to include previous one (5 or less if not enough)
-        complete_time_range = _adjust_time_range_with_previous(all_ranges_list, time_range)
-        log.info(f"\nCalculating modified Z score for [{run_id}], range of reference plus time step of interest: {complete_time_range}\n")
+        focus_index = None
 
-    df_one_tile = _process_product_one_tile_cube(product, complete_time_range, xy_combo, z_scores_nodata, z_scores_change)
+    df_one_tile = _process_product_one_tile_cube(product, complete_time_range, xy_combo,focus_index, z_scores_nodata, z_scores_change)
 
     # add columns with fixed values across all rows
     # this is done for every tile instead of the merged dataset in main py script for compatibility with argo pipeline

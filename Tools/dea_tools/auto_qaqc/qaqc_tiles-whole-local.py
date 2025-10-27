@@ -3,14 +3,15 @@
 """
 Tools for assessing outliers in missing data (NaNs and NoData values)
 and in change detection (categorical and continuous data) in DEA datasets
-over specified time ranges in sequentially, and over all tiles using local parallel processing.
+over specified time ranges of interest sequentially, and over all tiles using local parallel processing.
 
-Outliers are identified using modified z score calculated on data from the previous 
-five time steps. For missing data, the modified z score is applied to the ratio of 
-pixels being no-data for each tile, using the previous five time steps to retrieve median and MAD and 
-the current time step value for the final modified z score computation. 
+Outliers are identified using modified z score calculated on data from the previous
+time steps and/or following time steps (default behaviour: 15 prior steps and 0 post steps).
+For missing data, the modified z score is applied to the ratio of pixels being no-data for each tile, 
+using the other time steps to retrieve median and MAD and 
+the focus time step value for the final modified z score computation. 
 For categorical data (e.g. Land Cover), the approach is similar but applied to all classes present
-in the "tile cubes" containing the time step of interes and the previous five. Then the mean
+in the "tile cubes" containing the time step of interest and the other comparison steps. Then the mean
 of the modified z score of all classes is calculated and returned.
 For continuos data, the modified z score is computed per pixel across "tile cubes" and the averaged
 to obtain one value per tile.
@@ -29,7 +30,8 @@ Key Features:
   from main analysis and output figures (which report an average across all other bands).
   It still checks these bands for unexpected missing values.
 - Supports detection of problematic tiles using the modified z-score:
-  *Compares current missing ratio (x) to previous years (median, MAD) using: 0.6745*(x - median) / MAD
+  *Compares current (time step of interest) missing ratio (x) to previous and/or following years (median, MAD) using: 
+   0.6745*(x - median) / MAD
    If MAD is zero, fall back to use a very small float to allow division.
   *Tiles with a |z| value above the provided threshold are flagged as outliers.
    This indicates an unusual ratio of missing data points in either direction,
@@ -146,6 +148,24 @@ from config.constants import (
     "different products. If not provided, change detection will not happen."
 )
 @click.option(
+    "--previous_steps",
+    type=click.INT,
+    required=False,
+    default=15,
+    help="Set the start of the time range to use for outlier detection. " 
+    "I.e. the time steps before the one on which the outlier detection focuses on. "
+    "If not provided, 15 is used. "
+)
+@click.option(
+    "--post_steps",
+    type=click.INT,
+    required=False,
+    default=0,
+    help="Set the end of the time range to use for outlier detection. " 
+    "I.e. the time steps after the one on which the outlier detection focuses on. "
+    "If not provided, 0 is used."
+)
+@click.option(
     "--exclude_band",
     type=click.STRING,
     required=False,
@@ -182,6 +202,8 @@ def process_product(
     vmax_nodata_ratio,
     z_score_threshold_nodata=None,
     z_score_threshold_changedetection=None,
+    previous_steps=0,
+    post_steps=15,
     exclude_band=None,
     time_ranges=None,
     manual_lineage_ard_names=None,
@@ -216,11 +238,11 @@ def process_product(
         different products. 
         If not provided, outlier won't be detected and only raw counts will be included in output files.
         If a threshold is provided, an outlier detection method based on modified z-score is applied:
-        - The modified z-score compares the current missing ratio to previous years  
+        - The modified z-score compares the current missing ratio to previous and/or following time steps  
           using the formula: 0.6745*(x - median) / MAD,  
-          where MAD is the median absolute deviation of previous years' no-data pixels ratios,
-          median is also of previous years' no-data pixels ratios,
-          x is the no-data pixels ratio of the year of interest ("present" year) 
+          where MAD is the median absolute deviation of no-data pixels ratios of other time steps (not the one of interest),
+          median is also from other time steps' no-data pixels ratios,
+          x is the no-data pixels ratio of the year of interest
         - A tile is flagged as an outlier if |z-score| is too high (according to threshold provided),
           this means the flag indicates an unusual ratio of no-data in either direction 
           (more missing data than `usual` or less than `usual`)
@@ -236,6 +258,14 @@ def process_product(
         for categorical porducts (e.g. Land Cover), a mean modified z-score of all classes is compared to the threshold.
         For continous data, the modified z-score is calculated per pixel and then the mean across all pixels
         is calculated and compared with the threshold.
+
+    previous_steps : int
+        Set the start of the time range to use for outlier detection. 
+        I.e. the time steps before the one on which the outlier detection focuses on 
+
+    post_steps : int
+        Set the end of the time range to use for outlier detection. 
+        I.e. the time steps after the one on which the outlier detection focuses on 
 
     exclude_band : str, optional
         Name of a band to exclude from average missing data plots (e.g., 'qa' or 'count').
@@ -286,14 +316,16 @@ def process_product(
         
         if z_score_threshold_nodata or z_score_threshold_changedetection:
             all_time_ranges = _generate_time_ranges(product)
+        if z_score_threshold_nodata:
             z_scores_nodata = True
+        if z_score_threshold_changedetection:
             z_scores_change = True
 
         # process time ranges sequentially (usually, only newly process time step is analysed so only one time range anyway)
         for time_range in time_ranges: 
             with Pool(processes=n_processes) as pool:
                 results = pool.starmap(
-                _process_product_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores_nodata, z_scores_change, False) for xy_combo in xy_combos] # False is for not saving intermediary files
+                _process_product_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores_nodata, z_scores_change, previous_steps, post_steps, False) for xy_combo in xy_combos] # False is for not saving intermediary files
             )
             # extract dataframes (output path not needed here)
             list_df_tiles = [res[0] for res in results]
@@ -304,7 +336,7 @@ def process_product(
             _, output_file_path = _qaqc_summary_prod_output_paths(product,individual_times_folder_descriptor,temp_dir,time_start=time_range[0],time_end=time_range[1])
 
             df_all_tiles.to_csv(output_file_path, index=False)
-
+            
 
         if manual_lineage_ard_names: # transform long string into list of individual string product names
             manual_lineage_ard_names = manual_lineage_ard_names.split(',')
