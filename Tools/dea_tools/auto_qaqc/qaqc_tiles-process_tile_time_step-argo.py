@@ -33,7 +33,7 @@ Last modified: October 2025
 import click
 import tempfile
 import pandas as pd
-from processing.qaqc_tiles import _process_product_one_time_range
+from processing.qaqc_tiles import _process_tile_one_time_range
 from config.constants import individual_times_folder_descriptor, LS_C3_expanded_grid
 from utils.io import _qaqc_summary_prod_output_paths, _write_output
 from utils.dc import _generate_time_ranges
@@ -193,7 +193,7 @@ def process_single_tile_time_step(
     with tempfile.TemporaryDirectory() as temp_dir:
         
         # just need to run fucntion which saves the df in the temporary directory provided
-        df_one_tile, temp_csv = _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_time_ranges, use_z_score_nodata, use_z_score_change, previous_steps, post_steps, True)
+        df_one_tile, temp_csv = _process_tile_one_time_range(product, time_range, xy_combo, temp_dir, all_time_ranges, use_z_score_nodata, use_z_score_change, previous_steps, post_steps, True)
 
         # df_one_tile is empty if tile is not in the product (the references grid includes tiles outside main continent and they are not necessarily included in products)
         # continue only if tile exists, do not save empty dataframe

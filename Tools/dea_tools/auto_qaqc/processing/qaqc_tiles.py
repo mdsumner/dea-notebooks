@@ -123,7 +123,7 @@ def _class_ratio_one_slice(da, var, value):
     
 
 
-def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_index=None, z_scores_nodata=False, z_scores_change=False):
+def _process_product_one_tile_cube(product, complete_time_range, focus_time_range, xy_combo, z_scores_nodata=False, z_scores_change=False):
     """
     Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using modified z-score.
     If the cube has only one time step. It is assumed that it's the time step of interest and no z-score related stats are computed, only a simple no-data ratio.
@@ -134,7 +134,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_ind
         app=f"{product}_{datetime.utcnow().strftime('%Y%m%d%H%M%S%f')}"
     ) 
 
-    datasets = dc.find_datasets(product=product, time=time_range) # these are all possible tiles across the whole grid and time range
+    datasets = dc.find_datasets(product=product, time=complete_time_range) # these are all possible tiles across the whole grid and time range
     # limit datasets to specific tile 
     datasets = [ds for ds in datasets if _extract_spatial_index(ds)==xy_combo]
     
@@ -156,9 +156,18 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_ind
         except Exception as e:
             log.info(f"\nError on attempt {attempt}: {e}\n")
             attempt += 1
-            log.info(f"\nTry n.{attempt} for accessing {product}, {time_range}, {xy_combo}...\n")
+            log.info(f"\nTry n.{attempt} for accessing {product}, {complete_time_range}, {xy_combo}...\n")
             continue
 
+    # find the index of cube's time dimension that matches the time step within the range of interest provided
+    focus_start = np.datetime64(focus_time_range[0])
+    focus_end = np.datetime64(focus_time_range[1])
+    idxs = np.where((combined_all['time'].values >= focus_start) &
+                    (combined_all['time'].values <= focus_end))[0]
+    if len(idxs) != 1:
+        raise ValueError(f"Expected exactly one time step in {focus_time_range}, found {len(idxs)}.")
+    focus_time_index = idxs[0] # this is the index within the cube's time dimension corresponding to time step on which QAQC analysis focuses on
+    
     rows = []  # collect rows of output df as dictionaries
 
     # ---------------------------------------------------------------------------------------------
@@ -166,7 +175,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_ind
 
     # if only one time step, assumed it's only the current time step of interest, return only no-data count
     if len(combined_all.time) == 1: 
-        log.info(f"\nOnly one time step, proceed with simple no-data count, {product} {time_range} {xy_combo}\n")
+        log.info(f"\nOnly one time step, proceed with simple no-data count, {product} {complete_time_range} {xy_combo}\n")
         for var in combined_all.data_vars:
             new_row = _simple_new_row(var, xy_combo)
             new_row = _nodata_stats_one_slice(combined_all, var, new_row, tile_id)
@@ -175,7 +184,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_ind
 
     # ---------------------------------------------------------------------------------------------
     # ---------------------------------------------------------------------------------------------
-   
+
     # more than one time step: get stats to compute z score
     
     for var in combined_all.data_vars:
@@ -190,7 +199,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_ind
             # add median, MAD, and list of nodata count other time steps
             nodata_ratios_others = [
                 _nodata_stats_one_slice(combined_all.isel(time=i), var)[missing_ratio_col] # get only key of interes from the row dictionary
-                for i in range(len(combined_all.time)) if i != focus_time_index # do not include time step of interest
+                for i in range(len(combined_all.time)) if i != focus_time_index # selecting "other time steps", which are the reference for deciding 
             ]
             values_list, median, mad = _compute_median_mad(nodata_ratios_others)
             new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median, mad
@@ -248,7 +257,7 @@ def _process_product_one_tile_cube(product, time_range, xy_combo, focus_time_ind
 
 
 
-def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores_nodata=False, z_scores_change=False, previous_steps=0, post_steps=0, save_temp=True):
+def _process_tile_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores_nodata=False, z_scores_change=False, previous_steps=0, post_steps=0, save_temp=True):
     """
     Processes a single product over a specified time range and tile. 
     If required, includes computing the modified z-score calculated from a series of time steps before and/or after the time step of interest,
@@ -258,20 +267,18 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     # first log
     log = logging.getLogger(__name__)
     input_params = locals()
-    run_id = f"[{product}] [{time_range}] [{xy_combo}]"
-    log.info(f"\n{run_id}: Using parameters {input_params}\n")
+    log.info(f"\nProcess tile using parameters {input_params}\n")
 
     # compute z-scores if we have ranges AND at least one of the flags is True
     if all_ranges_list and (z_scores_nodata or z_scores_change):
         # adjust time range to include previous and/or following time steps
-        complete_time_range, focus_index = _adjust_time_range(all_ranges_list, time_range, previous_steps, post_steps)
-        log.info(f"\nCalculating modified Z score for [{run_id}], range of reference plus time step of interest: {complete_time_range}\n")
+        complete_time_range = _adjust_time_range(all_ranges_list, time_range, previous_steps, post_steps)
+        log.info(f"\nCalculating modified Z score for [{xy_combo},{time_range}], range of reference plus time step of interest: {complete_time_range}\n")
     else: # if z scores not needed, just count no-data
-        log.info(f"\nSkipping modified Z score for {run_id}\n")
+        log.info(f"\nSkipping modified Z score for [{xy_combo},{time_range}]\n")
         complete_time_range = time_range # because only time step, this will trigger simple nodata count
-        focus_index = None
 
-    df_one_tile = _process_product_one_tile_cube(product, complete_time_range, xy_combo,focus_index, z_scores_nodata, z_scores_change)
+    df_one_tile = _process_product_one_tile_cube(product, complete_time_range, time_range, xy_combo, z_scores_nodata, z_scores_change)
 
     # add columns with fixed values across all rows
     # this is done for every tile instead of the merged dataset in main py script for compatibility with argo pipeline
@@ -288,7 +295,7 @@ def _process_product_one_time_range(product, time_range, xy_combo, temp_dir, all
     _, temp_output = _qaqc_summary_prod_output_paths(product,individual_times_folder_descriptor,temp_dir,time_start,time_end,xy_combo)
     if save_temp:
         df_one_tile.to_csv(temp_output, index=False)
-    log.info(f"\n[{run_id}]: Saved intermediary CSV to temporary path: {temp_output}\n")
+    log.info(f"\n[{xy_combo},{time_range}]: Saved intermediary CSV to temporary path: {temp_output}\n")
     
     return df_one_tile, temp_output
 

@@ -114,9 +114,9 @@ def _adjust_time_range(all_ranges_list, focus_time_range, previous_steps, post_s
     
     # index of focus time step within selected subset, we need this to knwo what time step is the focus of the analysis
     # all other time steps are needed to compute the statistics to compare the focus time step with
-    focus_index = selected_ranges.index(focus_time_range)
+    #focus_index = selected_ranges.index(focus_time_range) # NOTE: finding the focus index was moved inside process tile cube function, because occasionally tiles had fewer time steps than overall product (??)
 
-    return final_range, focus_index
+    return final_range#, focus_index
 
 
 

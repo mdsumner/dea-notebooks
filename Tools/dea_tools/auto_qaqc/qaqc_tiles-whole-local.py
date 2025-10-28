@@ -88,7 +88,7 @@ from multiprocessing import Pool
 
 from utils.dc import _generate_time_ranges
 from utils.io import _qaqc_summary_prod_output_paths
-from processing.qaqc_tiles import _process_product_one_time_range, _merge_all_times_outputs
+from processing.qaqc_tiles import _process_tile_one_time_range, _merge_all_times_outputs
 from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plot_and_save_summary
 from config.constants import (
     LS_C3_expanded_grid, 
@@ -325,7 +325,7 @@ def process_product(
         for time_range in time_ranges: 
             with Pool(processes=n_processes) as pool:
                 results = pool.starmap(
-                _process_product_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores_nodata, z_scores_change, previous_steps, post_steps, False) for xy_combo in xy_combos] # False is for not saving intermediary files
+                _process_tile_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores_nodata, z_scores_change, previous_steps, post_steps, False) for xy_combo in xy_combos] # False is for not saving intermediary files
             )
             # extract dataframes (output path not needed here)
             list_df_tiles = [res[0] for res in results]

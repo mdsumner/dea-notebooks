@@ -74,6 +74,20 @@ def _generate_time_ranges(product_name):
 
 
 
+# def _generate_time_ranges_for_tile(dc, product_name, xy_combo):
+#     """
+#     Retrieves available time ranges for a product restricted to a specific tile (xy_combo).
+#     """
+#     dc = _get_dc()
+#     datasets = dc.index.datasets.search(product=product_name)
+#     time_ranges = set()
+#     for ds in datasets:
+#         if _extract_spatial_index(ds) == xy_combo:
+#             time_ranges.add((ds.time.begin.date().isoformat(), ds.time.end.date().isoformat()))
+#     return sorted(time_ranges)
+
+
+
 def _select_scenes(list_products, start_date, end_date, x=None, y=None, crs=None):
     """
     Retrieves datasets for a list of products within a specified time range.
