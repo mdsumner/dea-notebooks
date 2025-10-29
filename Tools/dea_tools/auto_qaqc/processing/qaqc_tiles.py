@@ -236,7 +236,7 @@ def _process_product_one_tile_cube(product, complete_time_range, focus_time_rang
                         _class_ratio_one_slice(combined_all.isel(time=i), var, c)
                         for i in range(len(combined_all.time)) if i != focus_time_index
                     ]
-                    _, median_mean, mad_stddev = _compute_stats_for_z_score(class_ratios_others)
+                    _, median_mean, mad_stddev = _compute_stats_for_z_score(class_ratios_others, modified_z_score)
                     
                     list_z_scores.append(
                         _z_score(_class_ratio_one_slice(combined_all.isel(time=focus_time_index), var, c),
