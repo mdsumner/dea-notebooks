@@ -141,6 +141,7 @@ def merge_and_plot(
             temp_dir,
             vmax=vmax_nodata_ratio,
             exclude_band=exclude_band,
+            modified_z_score=use_modified_z_score,
         )
 
         # output grids for change detection
@@ -149,6 +150,7 @@ def merge_and_plot(
             all_times_df,
             output_dir,
             temp_dir,
+            modified_z_score=use_modified_z_score,
         )
 
 
