@@ -298,7 +298,7 @@ def _change_plot_and_save_summary(
         _write_output(geojson_temp_path, geojson_output_path) # save in final destination
 
         # plot and save main bands
-        title = f"{product}\nchange detection z scores\nband={band}\n{t_start} to {t_end}"
+        title = f"{product}\nchange detection {'modified' if modified_z_score else 'standard'} z scores\nband={band}\n{t_start} to {t_end}"
         log.info(f"Plotting: {title}")
         col_to_plot = (
             cat_change_z_score_col.format('modified' if modified_z_score else 'standard') 
