@@ -375,6 +375,7 @@ def process_product(
             output_dir, 
             z_score_threshold_nodata=z_score_threshold_nodata, 
             z_score_threshold_changedetection=z_score_threshold_changedetection, 
+            modified_z_score=use_modified_z_score,
             lineage_ard_products=manual_lineage_ard_names,
         )
 

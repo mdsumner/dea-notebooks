@@ -319,7 +319,7 @@ def _process_tile_one_time_range(
 
 
 
-def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_nodata=None, z_score_threshold_changedetection=None, lineage_ard_products=None):
+def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_nodata=None, z_score_threshold_changedetection=None, modified_z_score=False, lineage_ard_products=None):
     """
     Merges all individual time range CSVs into a single output.
     Use lineage_ard_products for datasets that do not include lineage (e.g. Land Cover) 
@@ -370,7 +370,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_no
         joined[z_score_threshold_nodata_col] = z_score_threshold_nodata
         # outlier column --> 1==outlier, 0==not outlier  
         joined[nodata_outlier_col] = (
-            (joined[nodata_z_score_col].abs() > z_score_threshold_nodata) |
+            (joined[nodata_z_score_col.format('modified' if modified_z_score else 'standard')].abs() > z_score_threshold_nodata) |
             (joined[missing_ratio_col] > 0.9) # if more than 90% pixels are missing, set as outlier anyway
         ).astype(int)
 
@@ -379,9 +379,9 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_no
         log.info('\nFinding outliers for change detection of values...\n')
         joined[z_score_threshold_change_col] = z_score_threshold_changedetection
         joined[change_outlier_col] = (
-            (joined[cat_change_z_score_col].abs() > z_score_threshold_changedetection).astype(int)
-            if cat_change_z_score_col in joined.columns
-            else (joined[cont_change_z_score_col].abs() > z_score_threshold_changedetection).astype(int)
+            (joined[cat_change_z_score_col.format('modified' if modified_z_score else 'standard')].abs() > z_score_threshold_changedetection).astype(int)
+            if cat_change_z_score_col.format('modified' if modified_z_score else 'standard') in joined.columns
+            else (joined[cont_change_z_score_col.format('modified' if modified_z_score else 'standard')].abs() > z_score_threshold_changedetection).astype(int)
         )
     
     if z_score_threshold_nodata or z_score_threshold_changedetection:
