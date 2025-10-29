@@ -188,9 +188,7 @@ from config.constants import (
     help="Optional string or comma-separated list of ARD products "
     "known to be the lineage of the derivative product analysed. "
     "Examples: 'ga_ls5t_ard_3' or 'ga_ls5t_ard_3,ga_ls7e_ard_3' "
-    "This parameters should be used for products that "
-    "do not list lineage (e.g. Land Cover). "
-    "If not provided, ARD lineage is retrieved automatically."
+    "If not provided, lineage is attempted to be retrieved automatically."
 )
 
 
@@ -283,7 +281,7 @@ def process_product(
         known to be the lineage of the derivative product analysed. Format examples: 'ga_ls5t_ard_3' or 
         'ga_ls5t_ard_3,ga_ls7e_ard_3'. For instance, use 'ga_ls5t_ard_3' for Land Cover for
         time range '1990-01-01,1990-12-31'. This parameter is to be used if wanted to avoid
-        automatic search for lineage or for products that do not list lineage (e.g. Land Cover).
+        automatic search for lineage.
         If not provided (default) ARD lineage is attempted to be retrieved automatically.
     """
 

@@ -133,8 +133,8 @@ def _get_lineage_ard_ids(deriv_tile_id, ard_products=None, start_date=None, end_
     This information is included in the metadata as 'lineage'.
     Some products use other derivative products as inputs,
     in these cases the function will keep searching upstream until reaching the ARD scenes.
-    Some products (e.g. land cover) do not list any 'lineage', so it is possible
-    to define what ARD to look for and use coordinates and time range to find the ARD tile IDs
+    If ard_products is provided, the search will be forced to look for those datasets only.
+    ard_products defines what ARD to look for and use coordinates and time range to find the ARD tile IDs
     """
     if ard_products:
         # get centre coords from derivative tile
