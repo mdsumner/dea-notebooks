@@ -241,7 +241,7 @@ def process_product(
         Maximum threshold for missing data ratio in visualisations.
         Lower values highlight smaller missing data issues (e.g., 0.4).
 
-    modified_z_score : bool
+    use_modified_z_score : bool
         Whether to use standard Z score or modified Z score for outlier detection.
         Defaults to standard Z score.
 

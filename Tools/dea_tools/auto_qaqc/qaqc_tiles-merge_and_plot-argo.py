@@ -74,9 +74,17 @@ from plotting.qaqc_tiles_plots import _nodata_plot_and_save_summary, _change_plo
     type=click.INT,
     required=False,
     default=None,
-    help="Set the threshold of modified Z score for change of pixels values "
+    help="Set the threshold of Z score for change of pixels values "
     "to flag an outlier tile. The thereshold might be different for "
     "different products. If not provided, change detection will not happen."
+)
+@click.option(
+    "--use_modified_z_score/--no_use_modified_z_score",
+    is_flag=True,
+    default=False,
+    show_default=True,
+    help="Whether to use standard Z score or modified Z score for outlier detection, "
+    "defaults to standard Z score. "
 )
 @click.option(
     "--manual_lineage_ard_names",
@@ -98,12 +106,13 @@ def merge_and_plot(
     exclude_band,
     z_score_threshold_nodata=None,
     z_score_threshold_changedetection=None,
+    use_modified_z_score=False,
     manual_lineage_ard_names=None,
 ):
     """
     Merge per-time-step CSVs and generate plots and GeoJSON vectors,
     using a temporary working directory for intermediate results.
-    Applies outlier detection if modified z score threshold is provided.
+    Applies outlier detection if z score threshold is provided.
     Automatically retrieves metadata from lineage ARD scenes of outlier tiles,
     or applies a manual ARD search if manual_lineage_ard_names is provided.
     """
@@ -120,6 +129,7 @@ def merge_and_plot(
             output_dir,  
             z_score_threshold_nodata=z_score_threshold_nodata, 
             z_score_threshold_changedetection=z_score_threshold_changedetection, 
+            modified_z_score=use_modified_z_score,
             lineage_ard_products=manual_lineage_ard_names,
         )
 

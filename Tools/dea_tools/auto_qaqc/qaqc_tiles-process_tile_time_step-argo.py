@@ -95,6 +95,14 @@ from utils.dc import _generate_time_ranges
     help="Directory where the output CSV will be saved. Should be shared across jobs."
 )
 @click.option(
+    "--use_modified_z_score/--no_use_modified_z_score",
+    is_flag=True,
+    default=False,
+    show_default=True,
+    help="Whether to use standard Z score or modified Z score for outlier detection, "
+    "defaults to standard Z score. "
+)
+@click.option(
     "--use_z_score_nodata/--no_z_score_nodata",
     is_flag=True,
     default=False,
@@ -122,6 +130,7 @@ def process_single_tile_time_step(
     previous_steps,
     post_steps,
     output_dir, 
+    use_modified_z_score,
     use_z_score_nodata,
     use_z_score_change,
 ):
@@ -161,7 +170,11 @@ def process_single_tile_time_step(
 
     output_dir : str
         Base directory for storing final CSV output. This directory should be
-        accessible by all workers in distributed execution..
+        accessible by all workers in distributed execution.
+
+    use_modified_z_score : bool
+        Whether to use standard Z score or modified Z score for outlier detection.
+        Defaults to standard Z score.
 
     use_z_score_nodata : bool
         Whether to compute Z score for missing data pixels ratio to then flag an outlier tile. 
@@ -193,7 +206,19 @@ def process_single_tile_time_step(
     with tempfile.TemporaryDirectory() as temp_dir:
         
         # just need to run fucntion which saves the df in the temporary directory provided
-        df_one_tile, temp_csv = _process_tile_one_time_range(product, time_range, xy_combo, temp_dir, all_time_ranges, use_z_score_nodata, use_z_score_change, previous_steps, post_steps, True)
+        df_one_tile, temp_csv = _process_tile_one_time_range(
+            product, 
+            time_range, 
+            xy_combo, 
+            temp_dir, 
+            all_time_ranges, 
+            use_z_score_nodata, 
+            use_z_score_change, 
+            use_modified_z_score, 
+            previous_steps, 
+            post_steps, 
+            True
+        )
 
         # df_one_tile is empty if tile is not in the product (the references grid includes tiles outside main continent and they are not necessarily included in products)
         # continue only if tile exists, do not save empty dataframe

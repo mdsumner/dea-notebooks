@@ -36,6 +36,8 @@ from config.constants import (
     z_score_threshold_change_col,
     median_missing_ratio_col,
     mad_missing_ratio_col,
+    mean_missing_ratio_col,
+    stddev_missing_ratio_col,
     past_missing_ratio_col,
 )
 
@@ -154,6 +156,7 @@ def _nodata_plot_and_save_summary(
     temp_dir,
     vmax=1,
     exclude_band=None,
+    modified_z_score=False,
 ):
     """
     Create and save grids for each product-time_range combination:
@@ -192,12 +195,12 @@ def _nodata_plot_and_save_summary(
                     x_tile_col,
                     y_tile_col,
                     missing_ratio_col,
-                    nodata_z_score_col,
+                    nodata_z_score_col.format('modified' if modified_z_score else 'standard'),
                     z_score_threshold_nodata_col,
                     nodata_outlier_col,
                     past_missing_ratio_col,
-                    median_missing_ratio_col,
-                    mad_missing_ratio_col,
+                    (median_missing_ratio_col if modified_z_score else mean_missing_ratio_col),
+                    (mad_missing_ratio_col if modified_z_score else stddev_missing_ratio_col),
                     ard_lineage_ids_col,
                 ]
                 + ard_metadata_list_cols
@@ -249,10 +252,11 @@ def _change_plot_and_save_summary(
     df,
     output_dir, 
     temp_dir,
+    modified_z_score=False,
 ):
     """
     Create and save grids for each product-time_range-band combination:
-    - Modified z-score per tile, outliers highlighted with dots drawn over tiles
+    - z-score per tile, outliers highlighted with dots drawn over tiles
     Outputs: PNG figure and GeoJSON file.
     """
     log = logging.getLogger(__name__)
@@ -269,7 +273,7 @@ def _change_plot_and_save_summary(
     grouped = df.groupby([product_col, time_start_col, time_end_col, variable_col])
 
     for (product, t_start, t_end, band), group_df in grouped:
-        log.info(f"change detection modified z score for product={product}, time={t_start} to {t_end}, band={band}")
+        log.info(f"Plot for change detection z score for product={product}, time={t_start} to {t_end}, band={band}")
 
         # determine tile columns
         if {x_col, y_col}.issubset(group_df.columns):
@@ -294,8 +298,13 @@ def _change_plot_and_save_summary(
         _write_output(geojson_temp_path, geojson_output_path) # save in final destination
 
         # plot and save main bands
-        title = f"{product}\nchange detection modified z scores\nband={band}\n{t_start} to {t_end}"
+        title = f"{product}\nchange detection z scores\nband={band}\n{t_start} to {t_end}"
         log.info(f"Plotting: {title}")
-        col_to_plot = cat_change_z_score_col if cat_change_z_score_col in group_df.columns else cont_change_z_score_col
+        col_to_plot = (
+            cat_change_z_score_col.format('modified' if modified_z_score else 'standard') 
+            if cat_change_z_score_col.format('modified' if modified_z_score else 'standard') 
+            in group_df.columns 
+            else cont_change_z_score_col.format('modified' if modified_z_score else 'standard')
+        )
         fig = _plot_missing_grid(group_df, col_to_plot, change_outlier_col, vmax=None, title=title) # vmax set to None --> trigger default behaviour for vmax
         _save_plot(fig, f"change_detection_{filename}.png", output_dir, temp_dir)
