@@ -29,7 +29,7 @@ def _compute_stats_for_z_score(values, modified_z_score):
     else:  # return mean and std dev
         mean = values.mean()
         std_dev = values.std()
-        return values_list, mean, std_de
+        return values_list, mean, std_dev
 
 
 def _z_score(x, median_mean, mad_stddev, modified_z_score): # to compare current year value to reference years
