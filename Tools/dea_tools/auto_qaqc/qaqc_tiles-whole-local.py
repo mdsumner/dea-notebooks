@@ -5,16 +5,14 @@ Tools for assessing outliers in missing data (NaNs and NoData values)
 and in change detection (categorical and continuous data) in DEA datasets
 over specified time ranges of interest sequentially, and over all tiles using local parallel processing.
 
-Outliers are identified using modified z score calculated on data from the previous
+Outliers are identified using either z score or modified z score calculated on data from the previous
 time steps and/or following time steps (default behaviour: 15 prior steps and 0 post steps).
-For missing data, the modified z score is applied to the ratio of pixels being no-data for each tile, 
-using the other time steps to retrieve median and MAD and 
-the focus time step value for the final modified z score computation. 
+For missing data, the z score is applied to the ratio of pixels being no-data for each tile, 
+using the other time steps to retrieve median and MAD and the focus time step value for the final z score computation. 
 For categorical data (e.g. Land Cover), the approach is similar but applied to all classes present
 in the "tile cubes" containing the time step of interest and the other comparison steps. Then the mean
-of the modified z score of all classes is calculated and returned.
-For continuos data, the modified z score is computed per pixel across "tile cubes" and the averaged
-to obtain one value per tile.
+of the z score of all classes is calculated and returned.
+For continuos data, the z score is computed per pixel across "tile cubes" and the averaged to obtain one value per tile.
 
 This is not intended for use in distributed computing environments
 (such as Kubernetes or Argo Workflows). Other scritps were developed for this application
@@ -29,26 +27,30 @@ Key Features:
 - Optionally excludes quality control bands or other bands (e.g., 'qa' or 'count') 
   from main analysis and output figures (which report an average across all other bands).
   It still checks these bands for unexpected missing values.
-- Supports detection of problematic tiles using the modified z-score:
-  *Compares current (time step of interest) missing ratio (x) to previous and/or following years (median, MAD) using: 
-   0.6745*(x - median) / MAD
+- Supports detection of problematic tiles using the z-score or modified z-score (defaults to standard z score):
+  *Z-score compares current (time step of interest) missing ratio (x) to previous and/or 
+   following years (mean, standard deviation) using: (x - mean) / std_dev
+   If std_dev is zero, fall back to use a very small float to allow division.
+  *Modified z-score compares current (time step of interest) missing ratio (x) to previous and/or 
+   following years (median, MAD) using: 0.6745*(x - median) / MAD
    If MAD is zero, fall back to use a very small float to allow division.
   *Tiles with a |z| value above the provided threshold are flagged as outliers.
    This indicates an unusual ratio of missing data points in either direction,
    either considerably more or considerably fewer than expected.
    Outlier tiles are marked in the output figure with a dot symbol overlay.
   *A similar approach is followed for identifying tiles with potential problematic change in pixel categorical values.
-   With the difference of a mean modified z-score of all classes being compared with the threshold provided.
-   For continous data, the modified z-score is calculated per pixel (the fallback solution to a small float in the 
+   With the difference of a mean z-score of all classes being compared with the threshold provided.
+   For continous data, the z-score is calculated per pixel (the fallback solution to a small float in the 
    denominator is not applied, pixel's z score equal to NaN is return instead) and then the mean across all pixels
    is calculated and compared with the threshold.
   *If a tile is identified to be an outlier, its lineage ARD scenes number and metadata are extracted.
    ARD lineage is retrived automatically, unless a specific ARD product is provided.
+  *Tiles with a missing data ration >90% are flagged as outliers in any case, as it is not an expected behaviour
 - Saves intermediate CSV outputs in a temporary folder.
 - Saves final CSV output summarising a product missing data for every tile and time step.
 - Visualises results using spatial grid plots, saved as .png files.
   The figures show a mean of missing data across all bands of a product for each time step.
-  For change detection, modified z scores of all bands are visualised separately.
+  For change detection, z scores of all bands are visualised separately.
 - Exports vector file (GeoJSON) representing tile grid containing all info extracted,
   including outlier flags, and lineage metadata.
 - Work for local output destinations.
@@ -129,11 +131,19 @@ from config.constants import (
     "Lower limits highlight smaller missing data ratios"
 )
 @click.option(
+    "--use_modified_z_score/--no_use_modified_z_score",
+    is_flag=True,
+    default=False,
+    show_default=True,
+    help="Whether to use standard Z score or modified Z score for outlier detection, "
+    "defaults to standard Z score. "
+)
+@click.option(
     "--z_score_threshold_nodata",
     type=click.INT,
     required=False,
     default=None,
-    help="Set the threshold of modified Z score for missing data pixels ratio "
+    help="Set the threshold of Z score for missing data pixels ratio "
     "to flag an outlier tile. The thereshold might be different for "
     "different products. If not provided, outlier won't be detected and "
     "only raw counts will be included in output files."
@@ -143,7 +153,7 @@ from config.constants import (
     type=click.INT,
     required=False,
     default=None,
-    help="Set the threshold of modified Z score for change of pixels values "
+    help="Set the threshold of Z score for change of pixels values "
     "to flag an outlier tile. The thereshold might be different for "
     "different products. If not provided, change detection will not happen."
 )
@@ -198,10 +208,11 @@ def process_product(
     n_processes,
     output_dir,
     vmax_nodata_ratio,
+    use_modified_z_score,
     z_score_threshold_nodata=None,
     z_score_threshold_changedetection=None,
-    previous_steps=0,
-    post_steps=15,
+    previous_steps=15,
+    post_steps=0,
     exclude_band=None,
     time_ranges=None,
     manual_lineage_ard_names=None,
@@ -230,12 +241,19 @@ def process_product(
         Maximum threshold for missing data ratio in visualisations.
         Lower values highlight smaller missing data issues (e.g., 0.4).
 
+    modified_z_score : bool
+        Whether to use standard Z score or modified Z score for outlier detection.
+        Defaults to standard Z score.
+
     z_score_threshold_nodata : int
-        Set the threshold of modified Z score for missing data pixels ratio
-        to flag an outlier tile. The thereshold might be different for
-        different products. 
+        Set the threshold of Z score for missing data pixels ratio
+        to flag an outlier tile. The thereshold might be different for different products. 
         If not provided, outlier won't be detected and only raw counts will be included in output files.
-        If a threshold is provided, an outlier detection method based on modified z-score is applied:
+        If a threshold is provided, an outlier detection method based on z-score is applied
+        (either z-score or modified z-score based on what defined):
+        - The z-score compares current (time step of interest) missing ratio (x) to previous and/or 
+          following years (mean, standard deviation) using: (x - mean) / std_dev
+          If std_dev is zero, fall back to use a very small float to allow division.
         - The modified z-score compares the current missing ratio to previous and/or following time steps  
           using the formula: 0.6745*(x - median) / MAD,  
           where MAD is the median absolute deviation of no-data pixels ratios of other time steps (not the one of interest),
@@ -247,14 +265,13 @@ def process_product(
           Outlier tiles are marked in the output figure with a symbol overlay.
 
     z_score_threshold_changedetection : int
-        Set the threshold of modified Z score for change of pixels values
-        to flag an outlier tile. The thereshold might be different for
-        different products. 
+        Set the threshold of  Z score for change of pixels values
+        to flag an outlier tile. The thereshold might be different for different products. 
         If not provided, change detection analysis will not happen.
-        If a threshold is provided, an outlier detection method based on modified z-score is applied.
+        If a threshold is provided, an outlier detection method based on z-score is applied.
         This is similar to the approach used for no-data. With the difference that, 
-        for categorical porducts (e.g. Land Cover), a mean modified z-score of all classes is compared to the threshold.
-        For continous data, the modified z-score is calculated per pixel and then the mean across all pixels
+        for categorical porducts (e.g. Land Cover), a mean z-score of all classes is compared to the threshold.
+        For continous data, the z-score is calculated per pixel and then the mean across all pixels
         is calculated and compared with the threshold.
 
     previous_steps : int
@@ -323,7 +340,19 @@ def process_product(
         for time_range in time_ranges: 
             with Pool(processes=n_processes) as pool:
                 results = pool.starmap(
-                _process_tile_one_time_range, [(product, time_range, xy_combo, temp_dir, all_time_ranges, z_scores_nodata, z_scores_change, previous_steps, post_steps, False) for xy_combo in xy_combos] # False is for not saving intermediary files
+                _process_tile_one_time_range, [(
+                    product, 
+                    time_range, 
+                    xy_combo, 
+                    temp_dir, 
+                    all_time_ranges, 
+                    z_scores_nodata, 
+                    z_scores_change, 
+                    use_modified_z_score, 
+                    previous_steps, 
+                    post_steps, 
+                    False # False is for not saving intermediary files
+                ) for xy_combo in xy_combos] # False is for not saving intermediary files
             )
             # extract dataframes (output path not needed here)
             list_df_tiles = [res[0] for res in results]

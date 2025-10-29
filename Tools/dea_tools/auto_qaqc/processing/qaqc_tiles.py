@@ -21,7 +21,7 @@ from utils.general import (
     _adjust_time_range,
     _get_start_end,
 )
-from utils.maths import _compute_median_mad, _modified_z_score, _modified_z_score_cube
+from utils.maths import _compute_stats_for_z_score, _z_score, _z_score_cube
 from utils.io import _is_s3,_qaqc_summary_prod_output_paths,_write_output
 from utils.dc import _extract_spatial_index, _get_lineage_ard_ids, _extract_gqa_and_fmask
 
@@ -42,6 +42,8 @@ from config.constants import (
     past_missing_ratio_col,
     median_missing_ratio_col,
     mad_missing_ratio_col,
+    mean_missing_ratio_col,
+    stddev_missing_ratio_col,
     year_start_col,
     year_end_col,
     time_start_col,
@@ -123,9 +125,9 @@ def _class_ratio_one_slice(da, var, value):
     
 
 
-def _process_product_one_tile_cube(product, complete_time_range, focus_time_range, xy_combo, z_scores_nodata=False, z_scores_change=False):
+def _process_product_one_tile_cube(product, complete_time_range, focus_time_range, xy_combo, z_scores_nodata=False, z_scores_change=False, modified_z_score=False):
     """
-    Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using modified z-score.
+    Given a cube representing multiple time steps at one tile, returns no-data and change detection statistics using z-score.
     If the cube has only one time step. It is assumed that it's the time step of interest and no z-score related stats are computed, only a simple no-data ratio.
     """
     log = logging.getLogger(__name__)
@@ -192,7 +194,7 @@ def _process_product_one_tile_cube(product, complete_time_range, focus_time_rang
         
         # for z-score of no data is the same procedure, whether product is categorical or continuos 
         if z_scores_nodata:
-            log.info(f"\nModified z score for no-data. Band: {var} -- {xy_combo}\n")
+            log.info(f"\nZ score for no-data. Band: {var} -- {xy_combo}\n")
             # get nodata for time step of interest
             new_row = _nodata_stats_one_slice(combined_all.isel(time=focus_time_index), var, new_row, tile_id) 
     
@@ -201,11 +203,14 @@ def _process_product_one_tile_cube(product, complete_time_range, focus_time_rang
                 _nodata_stats_one_slice(combined_all.isel(time=i), var)[missing_ratio_col] # get only key of interes from the row dictionary
                 for i in range(len(combined_all.time)) if i != focus_time_index # selecting "other time steps", which are the reference for deciding 
             ]
-            values_list, median, mad = _compute_median_mad(nodata_ratios_others)
-            new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median, mad
+            values_list, median_mean, mad_stddev = _compute_stats_for_z_score(nodata_ratios_others, modified_z_score)
+            if modified_z_score:
+                new_row[past_missing_ratio_col], new_row[median_missing_ratio_col], new_row[mad_missing_ratio_col] = values_list, median_mean, mad_stddev
+            else:
+                new_row[past_missing_ratio_col], new_row[mean_missing_ratio_col], new_row[stddev_missing_ratio_col] = values_list, median_mean, mad_stddev
     
-            # add modified z score 
-            new_row[nodata_z_score_col] = _modified_z_score(new_row[missing_ratio_col], median, mad)
+            # add z score 
+            new_row[nodata_z_score_col.format('modified' if modified_z_score else 'standard')] = _z_score(new_row[missing_ratio_col], median_mean, mad_stddev, modified_z_score)
 
         # ---------------------------------------------------------------------------------------------
         
@@ -222,32 +227,33 @@ def _process_product_one_tile_cube(product, complete_time_range, focus_time_rang
                 else:
                     tot_classes = [c for c in tot_classes if c != nodata_value]      
     
-                # list to store modified z scores of each class
+                # list to store z scores of each class
                 list_z_scores = []
     
-                # compute modified z score for each class
+                # compute z score for each class
                 for c in tot_classes:
                     class_ratios_others = [
                         _class_ratio_one_slice(combined_all.isel(time=i), var, c)
                         for i in range(len(combined_all.time)) if i != focus_time_index
                     ]
-                    _, median, mad = _compute_median_mad(class_ratios_others)
+                    _, median_mean, mad_stddev = _compute_stats_for_z_score(class_ratios_others)
                     
                     list_z_scores.append(
-                        _modified_z_score(_class_ratio_one_slice(combined_all.isel(time=focus_time_index), var, c),
-                                          median,
-                                          mad
+                        _z_score(_class_ratio_one_slice(combined_all.isel(time=focus_time_index), var, c),
+                                          median_mean,
+                                          mad_stddev,
+                                          modified_z_score,
                                          )
                     )
-                # add average modified z score to the row
-                new_row[cat_change_z_score_col] = np.mean(list_z_scores) # not using np.nanmean to allow raising error in case nan values find their way into the list because of bugs upstream
+                # add average z score to the row
+                new_row[cat_change_z_score_col.format('modified' if modified_z_score else 'standard')] = np.mean(list_z_scores) # not using np.nanmean to allow raising error in case nan values find their way into the list because of bugs upstream
     
             # ---------------------------------------------------------------------------------------------
     
             # z score for pixel value change detection (no-dat is included to pick pixels' shifts in data/no-data)
             else:
                 log.info(f"\nMultiple time steps, continuous data, compute z score per pixel and then average into one value -- Band: {var} -- {xy_combo}\n")
-                new_row[cont_change_z_score_col] = _modified_z_score_cube(combined_all, var, focus_time_index)
+                new_row[cont_change_z_score_col.format('modified' if modified_z_score else 'standard')] = _z_score_cube(combined_all, var, focus_time_index, modified_z_score)
 
         rows.append(new_row)
 
@@ -257,10 +263,22 @@ def _process_product_one_tile_cube(product, complete_time_range, focus_time_rang
 
 
 
-def _process_tile_one_time_range(product, time_range, xy_combo, temp_dir, all_ranges_list=None, z_scores_nodata=False, z_scores_change=False, previous_steps=0, post_steps=0, save_temp=True):
+def _process_tile_one_time_range(
+    product, 
+    time_range, 
+    xy_combo, 
+    temp_dir, 
+    all_ranges_list=None, 
+    z_scores_nodata=False, 
+    z_scores_change=False, 
+    modified_z_score=False, 
+    previous_steps=0, 
+    post_steps=0, 
+    save_temp=True
+):
     """
     Processes a single product over a specified time range and tile. 
-    If required, includes computing the modified z-score calculated from a series of time steps before and/or after the time step of interest,
+    If required, includes computing the z-score calculated from a series of time steps before and/or after the time step of interest,
     (for both no-data and categorical classes)
     Saves a CSV file with missing data statistics for each dataset and band in the time range.
     """
@@ -273,12 +291,12 @@ def _process_tile_one_time_range(product, time_range, xy_combo, temp_dir, all_ra
     if all_ranges_list and (z_scores_nodata or z_scores_change):
         # adjust time range to include previous and/or following time steps
         complete_time_range = _adjust_time_range(all_ranges_list, time_range, previous_steps, post_steps)
-        log.info(f"\nCalculating modified Z score for [{xy_combo},{time_range}], range of reference plus time step of interest: {complete_time_range}\n")
+        log.info(f"\nCalculating {'modified' if modified_z_score else 'standard'} Z score for [{xy_combo},{time_range}], range of reference plus time step of interest: {complete_time_range}\n")
     else: # if z scores not needed, just count no-data
-        log.info(f"\nSkipping modified Z score for [{xy_combo},{time_range}]\n")
+        log.info(f"\nSkipping {'modified' if modified_z_score else 'standard'} Z score for [{xy_combo},{time_range}]\n")
         complete_time_range = time_range # because only time step, this will trigger simple nodata count
 
-    df_one_tile = _process_product_one_tile_cube(product, complete_time_range, time_range, xy_combo, z_scores_nodata, z_scores_change)
+    df_one_tile = _process_product_one_tile_cube(product, complete_time_range, time_range, xy_combo, z_scores_nodata, z_scores_change, modified_z_score)
 
     # add columns with fixed values across all rows
     # this is done for every tile instead of the merged dataset in main py script for compatibility with argo pipeline
@@ -350,8 +368,12 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_no
         log.info('\nFinding outliers for no-data...\n')
         # add threshold in the output dataframe
         joined[z_score_threshold_nodata_col] = z_score_threshold_nodata
-        # outlier column --> 1==outlier, 0==not outlier
-        joined[nodata_outlier_col] = (joined[nodata_z_score_col].abs() > z_score_threshold_nodata).astype(int) 
+        # outlier column --> 1==outlier, 0==not outlier  
+        joined[nodata_outlier_col] = (
+            (joined[nodata_z_score_col].abs() > z_score_threshold_nodata) |
+            (joined[missing_ratio_col] > 0.9) # if more than 90% pixels are missing, set as outlier anyway
+        ).astype(int)
+
 
     if z_score_threshold_changedetection:
         log.info('\nFinding outliers for change detection of values...\n')
@@ -363,7 +385,7 @@ def _merge_all_times_outputs(product, temp_dir, output_dir, z_score_threshold_no
         )
     
     if z_score_threshold_nodata or z_score_threshold_changedetection:
-        # extract metadata from upstream ARD scenes if outlier detected 
+        # extract metadata from upstream ARD scenes
         log.info('\nAdding lineage ARD metadata...\n')
         # get IDs of lineage ARD scenes
         joined[ard_lineage_ids_col] = joined.apply(
